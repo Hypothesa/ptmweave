@@ -43,7 +43,10 @@ plot = ["matplotlib>=3.8"]
 dev = ["pytest"]
 
 [dependency-groups]
-docs = ["zensical==0.1.6"]      # documentation site only; not needed to use the package
+docs = [
+    "mkdocstrings-python==2.0.11",  # API reference from the docstrings (read statically, nothing imported)
+    "zensical==0.1.6",
+]      # documentation site only; not needed to use the package
 
 [project.scripts]
 ptmweave = "ptmweave.cli:main"

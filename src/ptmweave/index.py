@@ -70,6 +70,23 @@ def _write(df: pd.DataFrame, path: Path, k: str, column: str = "target_id") -> N
         p.unlink(missing_ok=True)
 
 
+def to_frame(table, attrs: dict | None = None) -> pd.DataFrame:
+    """An index table as the DataFrame a connector gives: strings as objects, missing values as None."""
+    df = table.to_pandas()
+    for c in df.columns:                 # back to the dtypes a connector gives
+        if isinstance(df[c].dtype, pd.StringDtype):
+            df[c] = df[c].astype(object).where(df[c].notna(), None)
+    df.attrs = attrs or {}
+    return df
+
+
+def info_of(path: Path) -> dict:
+    """The metadata ptmweave stored in an index file (key, built, rows, attrs)."""
+    import pyarrow.parquet as pq
+
+    return json.loads((pq.ParquetFile(path).schema_arrow.metadata or {}).get(ATTRS_KEY, b"{}"))
+
+
 def _load(path: Path, targets, column: str = "target_id") -> tuple[pd.DataFrame, dict]:
     import pyarrow.parquet as pq
 
@@ -80,12 +97,20 @@ def _load(path: Path, targets, column: str = "target_id") -> tuple[pd.DataFrame,
         table = f.schema_arrow.empty_table()
     else:
         table = pq.read_table(path, filters=filters)
-    df = table.to_pandas()
-    for c in df.columns:                 # back to the dtypes a connector gives
-        if isinstance(df[c].dtype, pd.StringDtype):
-            df[c] = df[c].astype(object).where(df[c].notna(), None)
-    df.attrs = info.get("attrs", {})
-    return df, info
+    return to_frame(table, info.get("attrs", {})), info
+
+
+def ensure(cache, name: str, mod, resolver, mapping: str, options: dict, rebuild: bool = False,
+           column: str = "target_id") -> tuple[Path, str, str]:
+    """(path, key, "built" | "cached") of the source's index, built from the connector if missing."""
+    k = key(cache, name, mapping, options)
+    path = _path(cache, name, k)
+    used = "cached"
+    if rebuild or not path.exists():
+        full = mod.read(cache, resolver, **options)
+        _write(full, path, k, column)
+        used = "built"
+    return path, k, used
 
 
 def read(cache, name: str, mod, resolver, mapping: str, options: dict, targets=None, rebuild: bool = False,
@@ -94,13 +119,7 @@ def read(cache, name: str, mod, resolver, mapping: str, options: dict, targets=N
     its index; built on first use.
 
     Returns (edges, info) with info = {"key", "built", "rows", "used": "built" | "cached"}."""
-    k = key(cache, name, mapping, options)
-    path = _path(cache, name, k)
-    used = "cached"
-    if rebuild or not path.exists():
-        full = mod.read(cache, resolver, **options)
-        _write(full, path, k, column)
-        used = "built"
+    path, _, used = ensure(cache, name, mod, resolver, mapping, options, rebuild, column)
     df, info = _load(path, targets, column)
     info.pop("attrs", None)
     return df, {**info, "used": used}

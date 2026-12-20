@@ -19,3 +19,8 @@ First release.
 - `Network`: `summary`, `filter`, `plot`, `to_networkx`, `to_cytoscape`, `write`; `read`.
 - CLI: `sources`, `fetch`, `build`, `show`, `check`, `licences`, `clear-index`, `cache-dir`.
 - A per-source index in the cache: after the first build, builds read only the rows they need.
+- A bidirectional CSR graph index per edge source (`ptmweave.graph`), memory-mapped from the cache and built from
+  the parquet index. It answers upstream and downstream queries (`in_edges`, `out_edges`) and is verified by sha256 on
+  every open. Used by `build` by default (same network); `use_graph=False` or `PTMWEAVE_GRAPH=0` reads the parquet
+  index. Benchmarks in `BENCHMARKS.md`.
+- An API reference in the docs, generated from the docstrings (mkdocstrings).
