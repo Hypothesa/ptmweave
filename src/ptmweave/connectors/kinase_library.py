@@ -41,14 +41,15 @@ def _import():
 
 
 def _installed(kl) -> tuple[str, str | None]:
-    """(version, licence) of the installed package, from its distribution metadata where available."""
+    """(version, licence) of the imported module: its ``__version__``, else its distribution metadata."""
     from importlib import metadata
 
     try:
         md = metadata.metadata(PACKAGE)
-        return md["Version"], md.get("License")
     except metadata.PackageNotFoundError:
-        return str(getattr(kl, "__version__", "unknown")), None
+        md = None
+    version = getattr(kl, "__version__", None) or (md and md["Version"]) or "unknown"
+    return str(version), (md.get("License") if md else None)
 
 
 def meta(cache=None, **options) -> dict:
