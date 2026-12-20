@@ -14,8 +14,8 @@ First release.
 - `build`: the subgraph on your entities, `expand="upstream:1"`, filters by evidence class, per-source score and
   expression (ProteomicsDB).
 - Connectors: OmniPath (on; filtered per original resource's licence; complexes expanded into members), UniProt (on,
-  mapping), PTMcode 2, Kinase Library, KiNet and ProteomicsDB (opt-in, non-commercial terms), dbPTM (off: no data
-  licence found).
+  mapping), PTMcode 2, Kinase Library, KiNet and ProteomicsDB (opt-in, non-commercial terms), dbPTM (opt-in by the
+  owner's decision: no licence stated; research use, no redistribution; sites only, reported in the manifest).
 - `Network`: `summary`, `filter`, `plot`, `to_networkx`, `to_cytoscape`, `write`; `read`.
 - CLI: `sources`, `fetch`, `build`, `show`, `check`, `licences`, `clear-index`, `cache-dir`.
 - A per-source index in the cache: after the first build, builds read only the rows they need.

@@ -151,8 +151,10 @@ def build(entities, sources: list[str] | None = None, *, min_evidence: str | Non
         raise ValueError(f"min_score names sources not in the build: {sorted(unknown)}")
     for n in names:
         connectors.require_enabled(n)
-        if connectors.info(n)["kind"] != "edges":
-            raise ValueError(f"{n} gives {connectors.info(n)['kind']}, not edges; it cannot be a network source")
+        if connectors.info(n)["kind"] not in ("edges", "sites"):
+            raise ValueError(f"{n} gives {connectors.info(n)['kind']}, not edges or sites; it cannot be a network source")
+    site_names = [n for n in names if connectors.info(n)["kind"] == "sites"]
+    names = [n for n in names if n not in site_names]
 
     manifest_sources, notes = {}, []
 
@@ -261,7 +263,16 @@ def build(entities, sources: list[str] | None = None, *, min_evidence: str | Non
                      "in_input": i in input_ids})
     nodes = pd.DataFrame(rows, columns=["id", "kind", "uniprot", "gene", "residue", "position", "ptm", "in_input"])
 
-    filters = {"sources": names, "min_evidence": min_evidence, "evidence_classes_kept": allowed, "min_score": min_score,
+    # site sources: no edges; they report which site nodes they have as experimentally reported
+    for n in site_names:
+        meta = _site_report(cache, n, resolver, fingerprint if use_index else None, source_options.get(n, {}),
+                            nodes, sites)
+        manifest_sources[n] = meta
+        msg = f"{meta['title']} is in this network: {meta['licence']}; its data may not be used commercially"
+        notes.append(msg)
+        warnings.warn(msg, NonCommercialWarning, stacklevel=2)
+
+    filters = {"sources": [*names, *site_names], "min_evidence": min_evidence, "evidence_classes_kept": allowed, "min_score": min_score,
                "expand": expand, "expressed_in": expressed_in}
     if expressed_in is not None:
         filters["expression_source"] = expression_source
@@ -273,6 +284,42 @@ def build(entities, sources: list[str] | None = None, *, min_evidence: str | Non
         "licences": licence_summary(edges, manifest_sources, notes), "counts": {},
     }
     return Network(nodes, edges, manifest)
+
+
+def _site_report(cache, name, resolver, fingerprint, opts, nodes, input_sites) -> dict:
+    """The manifest entry of a site source: which input sites and network sites it reports, with references."""
+    mod = connectors.module(name)
+    site_nodes = set(nodes.loc[nodes["kind"] == "site", "id"])
+    opts = dict(opts)
+    if "types" not in opts and hasattr(mod, "types_for"):
+        opts["types"] = mod.types_for({parse_id(s)["ptm"] for s in site_nodes}) or list(mod.TYPES)
+    missing = [t for t in opts.get("types", []) if cache.record(name, mod.file(t)) is None] if hasattr(mod, "file") \
+        else ([] if cache.records(name) else [None])
+    if missing:
+        if cache.offline:
+            from .cache import OfflineError
+            raise OfflineError(f"{name}: {', '.join(map(str, missing))} not cached and offline; run `ptmweave fetch {name}`")
+        mod.fetch(cache, **({**opts, "types": missing} if missing != [None] else opts))
+    if fingerprint and getattr(mod, "INDEXABLE", False):
+        table, ix = _index.read(cache, name, mod, resolver, fingerprint, opts, targets=site_nodes, column="id")
+    else:
+        table, ix = mod.read(cache, resolver, proteins=sorted({parse_id(s)["uniprot"] for s in site_nodes}), **opts), None
+    refs = dict(zip(table["id"], table["reference"]))
+    meta = mod.meta(cache, **opts)
+    meta["no_redistribution"] = meta["redistribution"] in ("no", "unknown")
+    meta["options"] = opts
+    if ix:
+        meta["index"] = {k: ix[k] for k in ("key", "built", "rows", "used") if k in ix}
+    if table.attrs.get("dropped"):
+        meta["rows_not_used"] = group_reasons(table.attrs["dropped"])
+    inp = sorted(input_sites)
+    meta["sites"] = {
+        "input_sites": len(inp), "input_reported": sum(s in refs for s in inp),
+        "input_not_reported": [s for s in inp if s not in refs],
+        "network_sites": len(site_nodes), "network_reported": sum(s in refs for s in site_nodes),
+        "references": {s: refs[s] for s in inp if refs.get(s)},
+    }
+    return meta
 
 
 def _expressed(cache, resolver, name, proteins, where) -> tuple[set, dict]:

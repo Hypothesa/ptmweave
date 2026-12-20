@@ -29,6 +29,9 @@ ENTRIES = {
     "fakeexpr": {"status": "opt-in", "kind": "expression", "title": "Fake expression", "homepage": "https://example.org",
                  "licence": "CC BY 2.5", "licence_url": "https://example.org/terms", "checked": "2026-01-01",
                  "non_commercial": True, "redistribution": "yes"},
+    "fakeoff": {"status": "off", "kind": "edges", "title": "Fake off", "homepage": "https://example.org",
+                "licence": "not stated", "licence_url": "https://example.org/terms", "checked": "2026-01-01",
+                "non_commercial": False, "redistribution": "unknown", "reason": "No terms found (invented source)."},
 }
 
 
@@ -75,6 +78,6 @@ def _expr_module():
 def install(monkeypatch):
     real_sources, real_module = connectors.sources, connectors.module
     fakes = {"fake": _edge_module("fake", FAKE_EDGES), "fakenc": _edge_module("fakenc", FAKE_EDGES[:1]),
-             "fakeexpr": _expr_module()}
+             "fakeexpr": _expr_module(), "fakeoff": _edge_module("fakeoff", FAKE_EDGES)}
     monkeypatch.setattr(connectors, "sources", lambda: {**real_sources(), **ENTRIES})
     monkeypatch.setattr(connectors, "module", lambda n: fakes[n] if n in fakes else real_module(n))

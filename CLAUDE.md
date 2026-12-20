@@ -12,6 +12,9 @@ format v1 (`schema/network-v1.schema.json`). It depends on no other ecosystem re
 2. **Licence first.** A connector needs its source's licence, URL and date read in `src/ptmweave/sources.toml`. Terms
    not found or not confirmed: the connector stays `off`, with the reason. Non-commercial terms: `opt-in`, never default,
    and every build that uses them says so (warning, manifest licence summary). Not legal advice.
+   Owner's exception (2026-12-20): dbPTM states no licence but is opt-in, non-commercial and not redistributed, by the
+   owner's decision recorded in its `sources.toml` notes. No other source without stated terms is enabled (KiNet's
+   EPSD rows only with `include_unlicensed=True`).
 3. **Never invent** a source format, endpoint, licence, version or number. Check it against the source's own
    documentation and say what you checked.
 4. **Network calls only in connectors** (and `cache.download`). The test suite runs offline; live tests are marked

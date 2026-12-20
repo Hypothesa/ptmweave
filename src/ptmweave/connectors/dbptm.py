@@ -1,6 +1,6 @@
-"""dbPTM: experimentally reported PTM sites (kind "sites"). **Off**: no licence or terms of use for the data were found
-(see the ``reason`` in sources.toml, read 2026-12-20). ``fetch`` refuses while the source is off; ``read`` parses a file
-that is already cached.
+"""dbPTM: experimentally reported PTM sites (kind "sites"). **Opt-in, non-commercial, not redistributed**: no licence
+is stated; the owner decided on 2026-12-20 to use it for research only (see ``notes`` in sources.toml). It adds no
+edges: a build reports which sites dbPTM has as experimentally reported, with their PMIDs, in the manifest.
 
 Files (download page https://biomics.lab.nycu.edu.tw/dbPTM/download.php): one per PTM type,
 ``https://biomics.lab.nycu.edu.tw/dbPTM/download/experiment/<Type>.gz`` (the type name URL-encoded, e.g.
@@ -22,7 +22,32 @@ from . import info, require_enabled, source_meta
 
 NAME = "dbptm"
 BASE_URL = "https://biomics.lab.nycu.edu.tw/dbPTM/download/experiment/"
-TYPES = ("Phosphorylation",)
+TYPES = ("Phosphorylation",)       # the default for fetch and read
+INDEXABLE = True                   # read() gives the same row for a site whatever sites/proteins it is passed
+# dbPTM type -> ptmweave PTM name, for the types whose meaning is one ptmweave PTM. The 72 types were read from the
+# download page on 2026-12-20; "Dephosphorylation" (the removal of a mark) and "O-linked Glycosylation" (wider than
+# O-GlcNAc) are left out on purpose.
+TYPE_PTM = {
+    "ADP-ribosylation": "adpribosyl", "Acetylation": "acetyl", "Citrullination": "citrullin",
+    "Crotonylation": "crotonyl", "Hydroxylation": "hydroxyl", "Malonylation": "malonyl", "Methylation": "methyl",
+    "N-linked Glycosylation": "nglyco", "Neddylation": "neddyl", "Phosphorylation": "phospho",
+    "S-nitrosylation": "nitrosyl", "S-palmitoylation": "palmitoyl", "Succinylation": "succinyl",
+    "Sulfation": "sulfation", "Sumoylation": "sumo", "Ubiquitination": "ubiquitin",
+}
+PTM_TYPE = {v: k for k, v in TYPE_PTM.items()}
+
+
+def types_for(ptms) -> list[str]:
+    """The dbPTM files that hold sites of these ptmweave PTMs (PTMs dbPTM has no file for are left out)."""
+    return sorted({PTM_TYPE[p] for p in ptms if p in PTM_TYPE})
+
+
+def _types(types) -> list[str]:
+    found = [types] if isinstance(types, str) else list(types or TYPES)
+    bad = [t for t in found if t not in TYPE_PTM]
+    if bad:
+        raise ValueError(f"dbptm: types {bad} are not ones ptmweave maps; known: {', '.join(TYPE_PTM)}")
+    return sorted(found)
 WINDOW = 21
 COLUMNS = ["id", "uniprot", "residue", "position", "ptm", "reference"]
 
@@ -43,7 +68,7 @@ def meta(cache=None, **options) -> dict:
 def fetch(cache, types=TYPES, **options) -> list[dict]:
     require_enabled(NAME)
     return [cache.download(NAME, url(t), file(t), licence=info(NAME)["licence"], version_header="Last-Modified")
-            for t in types]
+            for t in _types(types)]
 
 
 def _reason_key(why: str) -> str:
@@ -64,9 +89,10 @@ def _rows(path):
 def read(cache, resolver, sites=None, proteins=None, types=TYPES, **options) -> pd.DataFrame:
     """The cached sites: id, uniprot, residue, position, ptm, reference. Rows not used are counted by reason in
     ``attrs["dropped"]``. With ``proteins``, only sites on those accessions are kept (the others are counted)."""
+    require_enabled(NAME)
     wanted = set(proteins) if proteins is not None else None
     out, dropped = {}, Counter()
-    for t in types:
+    for t in _types(types):
         for line in _rows(cache.path(NAME, file(t))):
             line = line.rstrip("\r\n")
             if not line.strip():
@@ -75,7 +101,11 @@ def read(cache, resolver, sites=None, proteins=None, types=TYPES, **options) -> 
             if len(parts) != 6:
                 dropped["not 6 tab-separated columns"] += 1
                 continue
-            _entry, acc, position, ptm, pmids, window = (p.strip() for p in parts)
+            _entry, acc, position, kind, pmids, window = (p.strip() for p in parts)
+            ptm = TYPE_PTM.get(kind)
+            if ptm is None or kind != t:
+                dropped[f"PTM type {kind!r} in the file of {t!r}"] += 1
+                continue
             if len(window) != WINDOW:
                 dropped[f"sequence window is not {WINDOW} residues"] += 1
                 continue

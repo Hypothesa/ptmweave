@@ -11,7 +11,7 @@ describes it. Before a connector was written, ptmweave read the source's terms. 
 | [PTMcode 2](ptmcode.md) | PTM–PTM associations | opt-in | CC BY-NC-SA 3.0 | 2026-12-20 |
 | [Kinase Library](kinase_library.md) | predicted kinase–site scores | opt-in | CC BY-NC-SA 3.0 | 2026-12-20 |
 | [ProteomicsDB](proteomicsdb.md) | protein expression (filter only) | opt-in | CC BY 2.5 data; service for research purposes | 2026-12-20 |
-| [dbPTM](dbptm.md) | PTM sites | off | not stated | 2026-12-20 |
+| [dbPTM](dbptm.md) | PTM sites (reported in the manifest) | opt-in | none stated; research use (owner's decision) | 2026-12-20 |
 | [KiNet](kinet.md) | kinase–substrate pairs | opt-in | deposit CC BY 4.0; data CC BY-NC-SA 3.0 / 4.0 | 2026-12-20 |
 
 The statuses:

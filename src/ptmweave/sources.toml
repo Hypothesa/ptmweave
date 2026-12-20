@@ -30,22 +30,24 @@ The omnipath Python client (MIT) is not needed: ptmweave reads the web service w
 citation = "Türei D et al. (2021) Integrated intra- and intercellular signaling knowledge for multicellular omics analysis. Mol Syst Biol 17:e9923. doi:10.15252/msb.20209923"
 
 [dbptm]
-status = "off"
+status = "opt-in"
 kind = "sites"
 title = "dbPTM"
 homepage = "https://biomics.lab.nycu.edu.tw/dbPTM/"
-licence = "not stated"
+licence = "no licence stated; free access for research, cite dbPTM (used non-commercially, not redistributed)"
 licence_url = "https://biomics.lab.nycu.edu.tw/dbPTM/download.php"
 checked = "2026-12-20"
-non_commercial = false
-redistribution = "unknown"
-reason = """\
+non_commercial = true
+redistribution = "no"
+notes = """\
 No licence or terms of use for the data were found on the home, download, kinase, tutorial, statistics or portal \
-pages, nor in the dbPTM 2025 paper (Nucleic Acids Res 53:D377, doi:10.1093/nar/gkae1005), which says only that the \
-sites are "freely accessed" and "could be downloaded in text format". dbPTM aggregates resources with non-commercial \
-terms (its own portal lists HPRD with "COMMERCIAL ENTITIES MAY NOT USE THIS SITE WITHOUT PRIOR LICENSING \
-AUTHORIZATION"; PhosphoSitePlus is non-commercial). dbPTM offers PTM sites for download but no regulator-site pairs. \
-Disabled until the maintainers confirm the terms."""
+pages. The dbPTM 2025 paper (Nucleic Acids Res 53:D377, doi:10.1093/nar/gkae1005) says the resource is "freely \
+accessed" and that "all the PTM sites could be downloaded in text format"; the paper's own CC licence covers the \
+article only. The owner decided on 2026-12-20 to use dbPTM opt-in, for research (non-commercial) and without \
+redistribution, citing it. This is not a licence. dbPTM also aggregates resources with their own terms: its portal \
+lists HPRD ("COMMERCIAL ENTITIES MAY NOT USE THIS SITE WITHOUT PRIOR LICENSING AUTHORIZATION"), and PhosphoSitePlus \
+is non-commercial. dbPTM gives PTM sites, not regulator-site pairs, so it adds no edges: a build reports which sites \
+it has as experimentally reported, with PMIDs, in the manifest."""
 citation = "Chung CR et al. (2025) dbPTM 2025 update: comprehensive integration of PTMs and proteomic data for advanced insights into cancer research. Nucleic Acids Res 53:D377-D386. doi:10.1093/nar/gkae1005"
 
 [ptmcode]

@@ -50,12 +50,12 @@ def _path(cache, name: str, k: str) -> Path:
     return cache.folder(name) / FOLDER / f"{k[:24]}.parquet"
 
 
-def _write(df: pd.DataFrame, path: Path, k: str) -> None:
+def _write(df: pd.DataFrame, path: Path, k: str, column: str = "target_id") -> None:
     import pyarrow as pa
     import pyarrow.parquet as pq
 
     path.parent.mkdir(parents=True, exist_ok=True)
-    df = df.sort_values(["target_id", "source_id"], kind="stable", ignore_index=True)
+    df = df.sort_values([c for c in (column, "source_id") if c in df], kind="stable", ignore_index=True)
     obj = {c: (df[c].astype("string") if df[c].dtype == object else df[c]) for c in df.columns}
     table = pa.Table.from_pandas(pd.DataFrame(obj), preserve_index=False)
     attrs = {"key": k, "built": datetime.now(UTC).isoformat(timespec="seconds"), "rows": len(df),
@@ -70,12 +70,12 @@ def _write(df: pd.DataFrame, path: Path, k: str) -> None:
         p.unlink(missing_ok=True)
 
 
-def _load(path: Path, targets) -> tuple[pd.DataFrame, dict]:
+def _load(path: Path, targets, column: str = "target_id") -> tuple[pd.DataFrame, dict]:
     import pyarrow.parquet as pq
 
     f = pq.ParquetFile(path)
     info = json.loads((f.schema_arrow.metadata or {}).get(ATTRS_KEY, b"{}"))
-    filters = None if targets is None else [("target_id", "in", sorted(targets))]
+    filters = None if targets is None else [(column, "in", sorted(targets))]
     if filters is not None and not targets:
         table = f.schema_arrow.empty_table()
     else:
@@ -88,9 +88,10 @@ def _load(path: Path, targets) -> tuple[pd.DataFrame, dict]:
     return df, info
 
 
-def read(cache, name: str, mod, resolver, mapping: str, options: dict, targets=None, rebuild: bool = False
-         ) -> tuple[pd.DataFrame, dict]:
-    """The source's edges whose ``target_id`` is in ``targets`` (all if None), from its index; built on first use.
+def read(cache, name: str, mod, resolver, mapping: str, options: dict, targets=None, rebuild: bool = False,
+         column: str = "target_id") -> tuple[pd.DataFrame, dict]:
+    """The source's rows whose ``column`` (edges: ``target_id``; sites: ``id``) is in ``targets`` (all if None), from
+    its index; built on first use.
 
     Returns (edges, info) with info = {"key", "built", "rows", "used": "built" | "cached"}."""
     k = key(cache, name, mapping, options)
@@ -98,9 +99,9 @@ def read(cache, name: str, mod, resolver, mapping: str, options: dict, targets=N
     used = "cached"
     if rebuild or not path.exists():
         full = mod.read(cache, resolver, **options)
-        _write(full, path, k)
+        _write(full, path, k, column)
         used = "built"
-    df, info = _load(path, targets)
+    df, info = _load(path, targets, column)
     info.pop("attrs", None)
     return df, {**info, "used": used}
 

@@ -84,6 +84,11 @@ class Network:
             lines += [f"  {t:<16} {s:<16} {n}" for (t, s), n in counts.items()]
         else:
             lines.append("edges: none")
+        for name, src in self.manifest.get("sources", {}).items():
+            st = src.get("sites") if isinstance(src, dict) else None
+            if st:
+                lines.append(f"sites reported by {name}: {st['input_reported']} of {st['input_sites']} input sites, "
+                             f"{st['network_reported']} of {st['network_sites']} sites in the network")
         unmapped = self.manifest.get("unmapped", [])
         lines.append(f"unmapped input entities: {len(unmapped)}")
         lines += [f"  {u['entity']}: {u['reason']}" for u in unmapped[:20]]

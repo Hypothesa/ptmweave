@@ -57,8 +57,8 @@ def test_check_fails_on_a_broken_network(cache_dir, tmp_path, capsys):
 
 
 def test_errors_are_reported_not_raised(cache_dir, tmp_path, capsys):
-    assert main(["fetch", "dbptm"]) == 1
-    assert "dbptm is off" in capsys.readouterr().err
+    assert main(["fetch", "fakeoff"]) == 1
+    assert "fakeoff is off: No terms found" in capsys.readouterr().err
     assert main(["build", str(FIXTURES / "entities.csv"), "-o", str(tmp_path / "n"), "--sources", "fake",
                  "--cache", str(tmp_path / "empty"), "--offline"]) == 1
     assert "ptmweave fetch uniprot" in capsys.readouterr().err

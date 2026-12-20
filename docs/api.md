@@ -93,5 +93,5 @@ Measured on 2026-12-20 on one laptop (40 entities, OmniPath and PTMcode 2, `expa
 network. Only the manifest differs: it then lists rows outside your proteins among the rows not used. `ptmweave
 clear-index [SOURCE]` removes the indexes. Like the cached files, an index is never committed or packaged.
 
-Not indexed: the Kinase Library, which scores only the sites asked for, and ProteomicsDB, which is fetched per
+KiNet is indexed like OmniPath, and dbPTM's site table by site id. Not indexed: the Kinase Library, which scores only the sites asked for, and ProteomicsDB, which is fetched per
 protein.

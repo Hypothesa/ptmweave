@@ -121,9 +121,9 @@ def test_default_sources_are_the_on_edge_sources(cache, monkeypatch):
 
 
 def test_disabled_sources_and_offline(cache, tmp_path):
-    with pytest.raises(SourceDisabled, match="dbptm is off"):
-        build(ENTITIES, sources=["fake", "dbptm"], cache=cache)
-    with pytest.raises(ValueError, match="not edges"):
+    with pytest.raises(SourceDisabled, match="fakeoff is off"):
+        build(ENTITIES, sources=["fake", "fakeoff"], cache=cache)
+    with pytest.raises(ValueError, match="not edges or sites"):
         build(ENTITIES, sources=["uniprot"], cache=cache)
     offline = Cache(tmp_path / "empty", offline=True)
     with pytest.raises(OfflineError, match="ptmweave fetch uniprot"):
