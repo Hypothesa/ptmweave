@@ -6,6 +6,8 @@ import pandas as pd
 from ptmweave import connectors
 from ptmweave.connectors import source_meta
 
+NO_DATA: list = []        # proteins the fake expression source has no data for (set by a test)
+
 FAKE_EDGES = [
     # source, target, type, sign, score, evidence, genes
     ("Q9ZZA1", "Q9ZZB2-S-8-phospho", "enzyme->site", 1, 0.9, "curated", "KINA", "SUBB"),
@@ -61,8 +63,11 @@ def _expr_module():
         return []
 
     def read(cache, resolver, proteins=(), **o):
-        return pd.DataFrame({"uniprot": ["Q9ZZD4", "Q9ZZC3", "X0ZZF6"], "tissue": ["liver", "liver", "brain"],
+        df = pd.DataFrame({"uniprot": ["Q9ZZD4", "Q9ZZC3", "X0ZZF6"], "tissue": ["liver", "liver", "brain"],
                              "tissue_id": ["BTO:X1", "BTO:X1", "BTO:X2"], "expressed": [True, False, True]})
+        df = df[~df["uniprot"].isin(NO_DATA)].copy()
+        df.attrs["no_data"] = list(NO_DATA)
+        return df
 
     return types.SimpleNamespace(fetch=fetch, read=read, meta=lambda cache=None, **o: source_meta(name, cache))
 

@@ -1,0 +1,5 @@
+source	target	source_genesymbol	target_genesymbol	is_directed	is_stimulation	is_inhibition	consensus_direction	consensus_stimulation	consensus_inhibition	sources	references	type	curation_effort
+Q9ZZA1	Q9ZZB2	KINA	SUBB	True	True	False	True	True	False	ResA	ResA:1000030	post_translational	1
+Q9ZZD4	Q9ZZA1	REGD	KINA	True	False	True	True	False	True	ResND	ResND:1000031	post_translational	1
+Q9ZZA1	Q9ZZC3	KINA	TFC	True	True	False	True	True	False	ResA	ResA:1000032	transcriptional	1
+CHEBI:00000	Q9ZZA1	FAKECHEM	KINA	True	True	False	True	True	False	ResA	ResA:1000033	post_translational	1

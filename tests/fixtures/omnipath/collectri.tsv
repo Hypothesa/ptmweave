@@ -1,0 +1,5 @@
+source	target	source_genesymbol	target_genesymbol	is_directed	is_stimulation	is_inhibition	consensus_direction	consensus_stimulation	consensus_inhibition	sources	references	type	curation_effort
+Q9ZZC3	Q9ZZB2	TFC	SUBB	True	True	False	True	True	False	ResA;FakeComposite	FakeComposite:1000020;ResA:1000021	transcriptional	2
+Q9ZZC3	Q9ZZA1	TFC	KINA	True	False	True	True	False	True	ResNC	ResNC:1000022	transcriptional	1
+COMPLEX:Q9ZZC3_Q9ZZD4	Q9ZZA1	TFC_REGD	KINA	True	True	False	True	True	False	ResA	ResA:1000023	transcriptional	1
+Q9ZZC3	Q9ZZD4	TFC	REGD	True	True	True	True	True	False	ResSA	ResSA:1000024	transcriptional	1

@@ -72,7 +72,7 @@ def test_evidence_and_score_filters(cache):
         build(ENTITIES, sources=["fake"], min_evidence="good", cache=cache)
 
 
-def test_expression_filter_on_added_regulators(cache):
+def test_expression_filter_on_added_regulators(cache, monkeypatch):
     with pytest.warns(NonCommercialWarning, match="Fake expression"):
         net = build(ENTITIES, sources=["fake"], expand="upstream:1", expressed_in="liver",
                     expression_source="fakeexpr", cache=cache)
@@ -80,6 +80,12 @@ def test_expression_filter_on_added_regulators(cache):
     assert regulators == {"Q9ZZD4"}            # TFC not expressed in liver; DUPF only in brain
     assert "fakeexpr" in net.manifest["sources"]
     assert net.manifest["licences"]["non_commercial"]
+    monkeypatch.setattr(fake_sources, "NO_DATA", ["X0ZZF6"])
+    with pytest.warns(NonCommercialWarning):
+        net = build(ENTITIES, sources=["fake"], expand="upstream:1", expressed_in="BTO:X1",
+                    expression_source="fakeexpr", cache=cache)
+    assert "X0ZZF6" in set(net.edges["source_id"])          # no data: kept, and listed
+    assert net.manifest["filters"]["expression_no_data"] == ["X0ZZF6"]
     with pytest.raises(ValueError, match="needs expand"):
         build(ENTITIES, sources=["fake"], expressed_in="liver", expression_source="fakeexpr", cache=cache)
 
@@ -134,3 +140,13 @@ def test_user_mapping_table_and_dataframe_input(cache):
     assert "uniprot" not in net.manifest["sources"]
     assert any("user table" in n for n in net.manifest["licences"]["notes"])
     assert ("Q9ZZA1", "Q9ZZB2-S-8-phospho", "enzyme->site") in pairs(net)
+
+
+def test_rows_not_used_are_grouped_by_reason():
+    from ptmweave.build import group_reasons
+    got = group_reasons({"enzsub: substrate: residue R7 does not match the canonical sequence of Q9ZZB2 (S7)": 2,
+                         "enzsub: substrate: residue T9 does not match the canonical sequence of Q9ZZA1-2 (K9)": 1,
+                         "enzsub: ambiguous gene symbol: Q9ZZB2, Q9ZZD4": 4})
+    assert got == {"enzsub: ambiguous gene symbol: <accession>, <accession>": 4,
+                   "enzsub: substrate: residue Rn does not match the canonical sequence of <accession> (Sn)": 2,
+                   "enzsub: substrate: residue Tn does not match the canonical sequence of <accession> (Kn)": 1}

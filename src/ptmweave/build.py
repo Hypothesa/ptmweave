@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import datetime as dt
 import hashlib
+import re
 import warnings
 from pathlib import Path
 
@@ -56,7 +57,6 @@ def resolve_entities(df: pd.DataFrame, resolver: Resolver) -> tuple[set, set, li
         residue, position, ptm = _cell(row, "residue"), _cell(row, "position"), _cell(row, "ptm")
         site_text = _cell(row, "site")
         if site_text and not residue:
-            import re
             m = re.fullmatch(r"([A-Za-z])(\d+)", site_text)
             residue, position = (m[1].upper(), m[2]) if m else (site_text, None)
         is_site = bool(residue or position)
@@ -129,7 +129,8 @@ def build(entities, sources: list[str] | None = None, *, min_evidence: str | Non
     - ``expand="upstream:1"``: also add regulators one step upstream of the entities (``enzyme->site`` and
       ``tf->gene`` edges whose target is in the input).
     - ``expressed_in``: keep an added regulator only if ``expression_source`` (ProteomicsDB) reports it in this tissue
-      or cell line (its name or BTO id). The input entities are always kept.
+      or cell line (its name or BTO id). The input entities are always kept; a regulator without expression data is
+      kept and listed in the manifest (``filters.expression_no_data``).
     - ``mapping``: the identifier mapping table (path or DataFrame); default: the cached UniProt table.
     - ``source_options``: ``{source: {option: value}}`` passed to the connector (e.g. OmniPath's ``licence``).
     """
@@ -182,7 +183,9 @@ def build(entities, sources: list[str] | None = None, *, min_evidence: str | Non
         if opts:
             meta["options"] = opts
         if e.attrs.get("dropped"):
-            meta["rows_not_used"] = e.attrs["dropped"]
+            meta["rows_not_used"] = group_reasons(e.attrs["dropped"])
+        if e.attrs.get("unconfirmed_resources"):
+            meta["unconfirmed_resources"] = list(e.attrs["unconfirmed_resources"])
         manifest_sources[n] = meta
         if meta["non_commercial"]:
             msg = f"{meta['title']} is in this network: {meta['licence']}; its data may not be used commercially"
@@ -205,12 +208,15 @@ def build(entities, sources: list[str] | None = None, *, min_evidence: str | Non
     tgt_in = edges["target_id"].map(inside)
     core = edges[src_in & tgt_in]
     added = edges.iloc[0:0]
+    expression_no_data = []
     if steps:
         added = edges[~src_in & tgt_in & edges["edge_type"].isin(UPSTREAM_TYPES)]
         if expressed_in is not None:
             regulators = sorted({parse_id(s)["uniprot"] for s in added["source_id"]})
-            expressed, meta = _expressed(cache, resolver, expression_source, regulators, expressed_in)
+            expressed, no_data, meta = _expressed(cache, resolver, expression_source, regulators, expressed_in)
             manifest_sources[expression_source] = meta
+            expressed |= set(no_data)        # no expression data: kept, and listed in the manifest
+            expression_no_data = no_data
             if meta["non_commercial"]:
                 msg = f"{meta['title']} was used to filter by expression: {meta['licence']}"
                 notes.append(msg)
@@ -235,6 +241,7 @@ def build(entities, sources: list[str] | None = None, *, min_evidence: str | Non
                "expand": expand, "expressed_in": expressed_in}
     if expressed_in is not None:
         filters["expression_source"] = expression_source
+        filters["expression_no_data"] = expression_no_data
     manifest = {
         "format": FORMAT, "ptmweave_version": __version__,
         "created": dt.datetime.now(dt.UTC).replace(microsecond=0).isoformat(),
@@ -252,7 +259,21 @@ def _expressed(cache, resolver, name, proteins, where) -> tuple[set, dict]:
     table = mod.read(cache, resolver, proteins=proteins)
     want = str(where).strip().lower()
     hit = table[(table["tissue"].str.lower() == want) | (table["tissue_id"].str.lower() == want)]
-    return set(hit.loc[hit["expressed"], "uniprot"]), mod.meta(cache)
+    no_data = sorted(table.attrs.get("no_data", []))
+    return set(hit.loc[hit["expressed"], "uniprot"]), no_data, mod.meta(cache)
+
+
+_ACCESSION = re.compile(r"\b(?:[OPQ][0-9][A-Z0-9]{3}[0-9]|[A-NR-Z][0-9](?:[A-Z][A-Z0-9]{2}[0-9]){1,2})(?:-\d+)?\b")
+
+
+def group_reasons(dropped: dict) -> dict:
+    """Counts of rows not used, by reason, with accessions and numbers taken out of the reasons so that a large
+    source gives a short list ("residue Rn does not match the canonical sequence of <accession> (Sn)")."""
+    out: dict = {}
+    for reason, n in dropped.items():
+        key = re.sub(r"\d+", "n", _ACCESSION.sub("<accession>", str(reason)))
+        out[key] = out.get(key, 0) + int(n)
+    return dict(sorted(out.items(), key=lambda kv: (-kv[1], kv[0])))
 
 
 def licence_summary(edges: pd.DataFrame, sources: dict, notes: list[str]) -> dict:
