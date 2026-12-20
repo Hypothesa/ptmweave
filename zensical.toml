@@ -28,7 +28,20 @@ nav = [
     "sources/kinet.md",
   ] },
   { "Integration" = "INTEGRATION.md" },
-  { "API reference" = "api.md" },
+  { "API" = [
+    "api.md",
+    { "Reference" = [
+      "reference/index.md",
+      "reference/build.md",
+      "reference/network.md",
+      "reference/ids.md",
+      "reference/cache.md",
+      "reference/index_module.md",
+      "reference/graph.md",
+      "reference/plot.md",
+      "reference/connectors.md",
+    ] },
+  ] },
   { "Changelog" = "changelog.md" },
 ]
 
@@ -96,3 +109,18 @@ pymdownx.tabbed.alternate_style = true
 pymdownx.tasklist.custom_checkbox = true
 pymdownx.snippets.base_path = ["."]
 pymdownx.snippets.check_paths = true
+
+# API reference, generated from the docstrings by mkdocstrings (griffe reads src/ statically).
+[project.plugins.mkdocstrings.handlers.python]
+paths = ["src"]
+
+[project.plugins.mkdocstrings.handlers.python.options]
+docstring_style = "google"
+show_source = false
+show_root_heading = true
+show_root_full_path = true
+show_signature_annotations = true
+separate_signature = true
+members_order = "source"
+filters = ["!^_"]
+heading_level = 2

@@ -1,0 +1,3 @@
+# `ptmweave.plot`
+
+::: ptmweave.plot

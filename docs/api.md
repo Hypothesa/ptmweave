@@ -1,5 +1,7 @@
 # API reference
 
+Every public function and class, generated from the docstrings, is in the [Reference](reference/index.md).
+
 ```python
 import ptmweave as pw
 ```

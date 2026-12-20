@@ -23,3 +23,4 @@ First release.
   the parquet index. It answers upstream and downstream queries (`in_edges`, `out_edges`) and is verified by sha256 on
   every open. Used by `build` by default (same network); `use_graph=False` or `PTMWEAVE_GRAPH=0` reads the parquet
   index. Benchmarks in `BENCHMARKS.md`.
+- An API reference in the docs, generated from the docstrings (mkdocstrings).
