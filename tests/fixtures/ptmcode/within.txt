@@ -1,0 +1,20 @@
+## Jan 1, 2001; PTMcode v2; Invented fixture for ptmweave tests (format only; every row is made up) within the same protein
+## propagated, coevolution, same_residue, manual and structure_distance columns have 0/1 values (false/true)
+
+## Protein	Species	PTM1	Residue1	rRCS1	Propagated1	PTM2	Residue2	rRCS2	Propagated2	Coevolution_evidence	same_residue(competition)_evidence	Manual_evidence	Structure_distance_evidence
+KINA	Homo sapiens	phosphorylation	S15	50	0	phosphorylation	S8	40	0	1	0	0	0
+KINA	Homo sapiens	phosphorylation	S8	40	0	phosphorylation	S15	50	0	1	0	0	0
+KINA	Homo sapiens	phosphorylation	S15	50	0	acetylation	K5	12	0	1	0	1	0
+KINA	Homo sapiens	acetylation	K5	12	0	phosphorylation	S15	50	0	1	0	1	0
+KINA	Homo sapiens	phosphorylation	T14	70	0	phosphorylation	S15	50	0	0	0	0	1
+KINA	Homo sapiens	ubiquitination	K18	33	0	acetylation	K18	33	0	0	1	0	0
+KINA	Homo sapiens	phosphorylation	S3	21	0	phosphorylation	S8	40	0	0	0	0	0
+KINA	Homo sapiens	phosphorylation	S3	21	0	phosphorylation	T4	88	1	1	0	0	0
+KINA	Mus musculus	phosphorylation	S15	50	0	phosphorylation	S8	40	0	1	0	0	0
+NOPE1	Homo sapiens	phosphorylation	S2	10	0	phosphorylation	S7	10	0	1	0	0	0
+KINA	Homo sapiens	phosphorylation	S9	66	0	phosphorylation	S15	50	0	1	0	0	0
+KINA	Homo sapiens	inventedylation	K19	5	0	phosphorylation	S15	50	0	1	0	0	0
+KINA	Homo sapiens			0	0	phosphorylation	S15	50	0	1	0	0	0
+SUBB	Homo sapiens	phosphorylation	S8	45	0	phosphorylation	T12	61	0	1	0	0	0
+SUBB	Homo sapiens	phosphorylation	S8	45	0	phosphorylation	S8	45	0	0	1	0	0
+TFC	Homo sapiens	phosphorylation	T2	90	0	phosphorylation	Y5	80	0	0	0	1	0

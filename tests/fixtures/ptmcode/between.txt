@@ -1,0 +1,11 @@
+## Jan 1, 2001; PTMcode v2; Invented fixture for ptmweave tests (format only; every row is made up) between protein
+## propagated, coevolution, manual and structure_distance columns have 0/1 values (false/true)
+
+## Protein1	Protein2	Species	PTM1	Residue1	rRCS1	Propagated1	PTM2	Residue2	rRCS2	Propagated2	Coevolution_evidence	Manual_evidence	Structure_distance_evidence
+SUBB	KINA	Homo sapiens	phosphorylation	S8	30	0	phosphorylation	S15	60	0	1	0	0
+KINA	SUBB	Homo sapiens	phosphorylation	S15	60	0	phosphorylation	S8	30	0	1	1	0
+REGD	SUBB	Homo sapiens	phosphorylation	S3	14	0	phosphorylation	S19	77	0	0	0	1
+KINA	SUBB	Homo sapiens	phosphorylation	S15	60	0	phosphorylation	T12	61	1	1	0	0
+KINA	SB2	Homo sapiens	phosphorylation	S15	60	0	phosphorylation	S3	9	0	1	0	0
+KINA	DUPF	Danio rerio	phosphorylation	S15	60	0	phosphorylation	S2	9	0	1	0	0
+DUPE	SUBB	Homo sapiens	phosphorylation	S4	25	0	phosphorylation	S8	30	0	1	0	0
