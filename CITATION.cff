@@ -1,0 +1,13 @@
+cff-version: 1.2.0
+message: "If you use this software, please cite it as below. Cite also the sources whose data your network contains."
+type: software
+title: "ptmweave"
+abstract: "Builds PTM and regulatory networks from public databases, restricted to the entities in a user's data, and writes them in a versioned file format. This citation is for the software, not for any source data."
+authors:
+  - family-names: "Mishra"
+    given-names: "Abhinav"
+    orcid: "https://orcid.org/0009-0005-3179-7408"
+repository-code: "https://github.com/bibymaths/ptmweave"
+license: BSD-3-Clause
+version: 0.1.0
+date-released: RELEASE-DATE

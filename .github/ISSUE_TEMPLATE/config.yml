@@ -1,0 +1,11 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Question about a source's licence or terms
+    url: https://github.com/bibymaths/ptmweave/discussions
+    about: Ask in Discussions. Do not post rows from a source.
+  - name: Question or idea
+    url: https://github.com/bibymaths/ptmweave/discussions
+    about: Ask in Discussions rather than opening an issue
+  - name: Security vulnerability
+    url: https://github.com/bibymaths/ptmweave/security/advisories/new
+    about: Report privately; do not open a public issue

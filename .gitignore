@@ -1,0 +1,26 @@
+__pycache__/
+*.egg-info/
+.venv/
+dist/
+build/
+.pytest_cache/
+.ruff_cache/
+
+# Data from the sources: never commit. The cache lives in the user cache directory; a local one may be used for tests.
+.cache/
+ptmweave-cache/
+cache/
+private/
+# Built networks (format v1 directories and exports)
+network/
+networks/
+*.cyjs
+
+.env
+.env.*
+*.key
+*.pem
+.DS_Store
+
+# Built documentation site
+site/

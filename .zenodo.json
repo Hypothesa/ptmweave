@@ -1,0 +1,40 @@
+{
+  "title": "ptmweave: PTM and regulatory networks from public databases, restricted to the entities in your data",
+  "description": "ptmweave is research software that builds post-translational modification (PTM) and regulatory networks from public databases (OmniPath, dbPTM, PTMcode 2, Kinase Library, ProteomicsDB), restricted to the proteins and sites a user measured, and writes them in a versioned file format (ptmweave-network/1) with the provenance and licence of every source. This record is for the software. It contains no data from any source.",
+  "upload_type": "software",
+  "version": "0.1.0",
+  "access_right": "open",
+  "license": "BSD-3-Clause",
+  "language": "eng",
+  "creators": [
+    {
+      "name": "Mishra, Abhinav",
+      "orcid": "0009-0005-3179-7408"
+    }
+  ],
+  "keywords": [
+    "post-translational modification",
+    "phosphorylation",
+    "kinase-substrate",
+    "signalling network",
+    "gene regulatory network",
+    "provenance",
+    "data licensing",
+    "systems biology",
+    "Python"
+  ],
+  "related_identifiers": [
+    {
+      "relation": "isSupplementTo",
+      "identifier": "https://github.com/bibymaths/ptmweave",
+      "resource_type": "software",
+      "scheme": "url"
+    },
+    {
+      "relation": "isDocumentedBy",
+      "identifier": "https://bibymaths.github.io/ptmweave",
+      "resource_type": "publication-softwaredocumentation",
+      "scheme": "url"
+    }
+  ]
+}

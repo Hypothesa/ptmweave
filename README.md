@@ -1,0 +1,107 @@
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/bibymaths/ptmweave/main/docs/assets/brand/wordmark-dark.svg">
+    <img alt="ptmweave" src="https://raw.githubusercontent.com/bibymaths/ptmweave/main/docs/assets/brand/wordmark-light.svg" width="620">
+  </picture>
+</p>
+
+[![ci](https://github.com/bibymaths/ptmweave/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/bibymaths/ptmweave/actions/workflows/ci.yml)
+[![licence: BSD-3-Clause](https://img.shields.io/badge/licence-BSD--3--Clause-1f2a44)](https://github.com/bibymaths/ptmweave/blob/main/LICENSE)
+
+<!-- --8<-- [start:body] -->
+ptmweave builds post-translational modification (PTM) and regulatory networks from public databases, **restricted to
+the proteins and sites you measured**. It writes them in a versioned file format, network format v1
+(`ptmweave-network/1`), that records where every edge came from and under which licence.
+
+**Status: 0.1.0, alpha.** Everything is tested automatically on small **invented** fixtures, offline. Tests on fixtures
+say nothing about the real sources; what was run against them is in the
+[release notes](https://github.com/bibymaths/ptmweave/blob/main/release-notes/v0.1.0.md).
+
+**Data statement.** ptmweave redistributes no data. Nothing downloaded from a source is in this repository or in the
+package: each user downloads it into a local cache. A network you build contains data under each source's own terms. Its
+`manifest.json` lists them and says whether any is non-commercial or forbids redistribution. See
+[DATA_LICENSE.md](https://github.com/bibymaths/ptmweave/blob/main/DATA_LICENSE.md). This is not legal advice.
+
+## Sources
+
+| source | gives | status | licence (as read on 2026-12-20) |
+|---|---|---|---|
+| [OmniPath](https://omnipathdb.org/) | enzyme–PTM pairs, TF–target (CollecTRI), protein interactions | **on** (evidence from resources that allow commercial use; all resources opt-in) | per original resource |
+| [UniProt](https://www.uniprot.org/) | identifier mapping, canonical sequences | **on** | CC BY 4.0 |
+| [PTMcode 2](https://ptmcode.embl.de/) | PTM–PTM associations | opt-in | CC BY-NC-SA 3.0 |
+| [Kinase Library](https://github.com/TheKinaseLibrary/kinase-library) | predicted kinase–site scores | opt-in (Python ≤ 3.13) | CC BY-NC-SA 3.0 |
+| [ProteomicsDB](https://www.proteomicsdb.org/) | protein expression, for filtering | opt-in | CC BY 2.5 data; service for research purposes |
+| [dbPTM](https://biomics.lab.nycu.edu.tw/dbPTM/) | PTM sites | off: no data licence found | not stated |
+| [KiNet](https://kinet.kinametrix.com/) | kinase–substrate pairs | off: no data licence found, no download URL | not stated |
+
+`ptmweave sources` prints this table with the reasons. Non-commercial sources are used only when you name them, and a
+build that uses one says so.
+
+## Install
+
+```bash
+pip install ptmweave                    # pandas, pyarrow, networkx, platformdirs, requests, jsonschema
+pip install "ptmweave[plot]"            # + matplotlib, for net.plot()
+pip install kinase-library              # optional, for the Kinase Library connector (CC BY-NC-SA 3.0; Python 3.11-3.13).
+                                        # Not an extra: it pins old numpy, pandas and pyarrow; a separate environment is best
+```
+
+Python 3.11 to 3.14.
+
+## Quick start
+
+The input is a table of what you measured: at least `uniprot` or `gene`, and `residue`, `position`, `ptm` for sites.
+
+```text
+gene,uniprot,residue,position,ptm
+TP53,,S,15,phospho
+,P04637,,,
+MDM2,,,,
+```
+
+```python
+import ptmweave as pw
+
+net = pw.build(entities="sites.csv", sources=["omnipath"], min_evidence="curated", expand="upstream:1")
+net.summary()                                    # counts per edge type and source; unmapped entities; licences
+kin = net.filter(edge_type="enzyme->site")
+kin.plot()                                       # needs ptmweave[plot]
+net.to_networkx(); net.to_cytoscape("net.cyjs")
+net.write("network/")                            # format v1
+same = pw.read("network/")
+```
+
+```bash
+ptmweave fetch uniprot && ptmweave fetch omnipath
+ptmweave build sites.csv -o network/ --sources omnipath --min-evidence curated --expand upstream:1
+ptmweave show network/ ; ptmweave check network/ ; ptmweave licences network/
+```
+
+Downloads go to the user cache folder (`ptmweave cache-dir` shows it); `--offline` uses only what is cached.
+
+## Ecosystem
+
+ptmweave depends on none of these, and none imports it. They share only the file format.
+
+| repository | role |
+|---|---|
+| [chronosptm](https://github.com/bibymaths/chronosptm) | stores curated PTM time series |
+| **ptmweave** | builds the network |
+| [KinOpt](https://github.com/bibymaths/KinOpt) / [TFOpt](https://github.com/bibymaths/TFOpt) | weight it |
+| [phoskintime](https://github.com/bibymaths/phoskintime) | models it |
+| [phoskintime-vis](https://github.com/BioVisForge/phoskintime-vis) | shows it |
+| [phoskintime-models](https://github.com/bibymaths/phoskintime-models) | keeps fitted results |
+
+How each of them could read format v1 is proposed in
+[INTEGRATION.md](https://github.com/bibymaths/ptmweave/blob/main/docs/INTEGRATION.md).
+
+## Documentation
+
+<https://bibymaths.github.io/ptmweave/>: quick start, the format v1 reference, identifiers, one page per source.
+
+## Licence and citation
+
+Code: BSD-3-Clause. Data in a network you build: each source's own terms. If you use ptmweave, cite it
+([CITATION.cff](https://github.com/bibymaths/ptmweave/blob/main/CITATION.cff)) **and** the sources in your network
+(`ptmweave licences <dir>` lists their citations).
+<!-- --8<-- [end:body] -->

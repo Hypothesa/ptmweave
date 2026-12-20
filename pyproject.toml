@@ -1,0 +1,65 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "ptmweave"
+version = "0.1.0"
+description = "PTM and regulatory networks from public databases, restricted to the entities in your data, in a versioned file format."
+readme = "README.md"
+license = "BSD-3-Clause"
+license-files = ["LICENSE"]
+authors = [{ name = "Abhinav Mishra" }]
+keywords = ["post-translational modification", "phosphorylation", "kinase-substrate", "signalling network", "gene regulatory network", "systems biology"]
+classifiers = [
+    "Development Status :: 3 - Alpha",
+    "Intended Audience :: Science/Research",
+    "Operating System :: OS Independent",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Programming Language :: Python :: 3.14",
+    "Topic :: Scientific/Engineering :: Bio-Informatics",
+]
+requires-python = ">=3.11"
+dependencies = [
+    "pandas>=2.1",
+    "pyarrow>=14",
+    "networkx>=3.2",
+    "platformdirs>=4",
+    "requests>=2.31",
+    "jsonschema>=4.18",     # `ptmweave check` validates a network against schema/network-v1.schema.json
+]
+
+[project.urls]
+Homepage = "https://github.com/bibymaths/ptmweave"
+Documentation = "https://bibymaths.github.io/ptmweave/"
+Changelog = "https://github.com/bibymaths/ptmweave/blob/main/CHANGELOG.md"
+Issues = "https://github.com/bibymaths/ptmweave/issues"
+
+[project.optional-dependencies]
+plot = ["matplotlib>=3.8"]
+dev = ["pytest"]
+
+[dependency-groups]
+docs = ["zensical==0.1.6"]      # documentation site only; not needed to use the package
+
+[project.scripts]
+ptmweave = "ptmweave.cli:main"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/ptmweave"]
+
+[tool.hatch.build.targets.sdist]
+exclude = ["/.github", "/docs", "/tools", "/release-notes"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+markers = ["live: needs the network and the real sources; run with `pytest -m live`"]
+addopts = "-m 'not live'"
+
+[tool.ruff]
+line-length = 120
+target-version = "py311"
+
