@@ -14,6 +14,21 @@ use_directory_urls = true
 extra_css = ["stylesheets/brand.css"]
 nav = [
   { "Home" = "index.md" },
+  { "Quick start" = "quickstart.md" },
+  { "Format v1" = "format.md" },
+  { "Identifiers" = "identifiers.md" },
+  { "Sources" = [
+    "sources/index.md",
+    "sources/omnipath.md",
+    "sources/uniprot.md",
+    "sources/ptmcode.md",
+    "sources/kinase_library.md",
+    "sources/proteomicsdb.md",
+    "sources/dbptm.md",
+    "sources/kinet.md",
+  ] },
+  { "Integration" = "INTEGRATION.md" },
+  { "API reference" = "api.md" },
   { "Changelog" = "changelog.md" },
 ]
 
