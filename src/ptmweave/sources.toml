@@ -82,24 +82,24 @@ kinase-library.phosphosite.org could not be read (login page)."""
 citation = "Johnson JL et al. (2023) An atlas of substrate specificities for the human serine/threonine kinome. Nature 613:759-766. doi:10.1038/s41586-022-05575-3; Yaron-Barir TM et al. (2024) The intrinsic substrate specificity of the human tyrosine kinome. Nature 629:1174-1181. doi:10.1038/s41586-024-07407-y"
 
 [kinet]
-status = "off"
+status = "opt-in"
 kind = "edges"
 title = "KiNet"
 homepage = "https://kinet.kinametrix.com/"
-licence = "not stated"
-licence_url = "https://github.com/GauravPandeyLab/KiNet"
+licence = "deposit CC BY 4.0; its data: PhosphoSitePlus CC BY-NC-SA 3.0, iPTMNet CC BY-NC-SA 4.0 (non-commercial)"
+licence_url = "https://zenodo.org/records/10212986"
 checked = "2026-12-20"
-non_commercial = false
-redistribution = "unknown"
-reason = """\
-No data licence or terms of use were found: not in the paper (Sekar et al. 2024, npj Syst Biol Appl 10:113, \
-doi:10.1038/s41540-024-00442-5; the article is CC BY-NC-ND 4.0, which covers the article only), not in the site's \
-About and FAQ sources, and the GitHub repository has no licence. Its data are interactions from PhosphoSitePlus, \
-iPTMnet and EPSD (October 2023), and PhosphoSitePlus has non-commercial terms. A full table is offered as a button in \
-the web portal; there is no documented file URL or API, and ptmweave does not scrape. An older snapshot (KinAce v1, \
-2023-11-28) is on Zenodo under CC BY 4.0 (doi:10.5281/zenodo.10212985), but it carries the same upstream terms. \
-Disabled until the maintainers confirm the terms and a stable download."""
-citation = "Sekar G et al. (2024) A web portal for exploring kinase-substrate interactions. npj Syst Biol Appl 10:113. doi:10.1038/s41540-024-00442-5"
+non_commercial = true
+redistribution = "share-alike"
+notes = """ptmweave reads the deposit the KiNet paper names in its Data availability section: Zenodo record 10212986, \
+KinAce.zip of 2023-11-28, licensed CC BY 4.0 (Zenodo metadata). The GitHub repository GauravPandeyLab/KiNet has no \
+licence and is not used; the article's CC BY-NC-ND 4.0 covers the article, not the data. The rows come from \
+PhosphoSitePlus (CC BY-NC-SA 3.0 as recorded in OmniPath's resource table; phosphosite.org could not be read), \
+iPTMNet (CC BY-NC-SA 4.0, https://research.bioinformatics.udel.edu/iptmnet/license) and EPSD (no licence stated; \
+"All Rights Reserved" on https://epsd.biocuckoo.cn/). Hence opt-in and non-commercial; rows whose primary source is \
+EPSD are left out unless include_unlicensed=True, which marks the network no-redistribution. A newer table in the \
+GitHub repository is not used because it has no licence."""
+citation = "Sekar JAP et al. (2024) A web portal for exploring kinase-substrate interactions. npj Syst Biol Appl 10:113. doi:10.1038/s41540-024-00442-5"
 
 [proteomicsdb]
 status = "opt-in"

@@ -1,4 +1,4 @@
-"""The sources that are off (dbPTM, KiNet): they refuse to fetch and cannot be built from. dbPTM's reader is tested
+"""The source that is off (dbPTM): they refuse to fetch and cannot be built from. dbPTM's reader is tested
 on an invented file in dbPTM's format (a gzip-compressed tar with one tab-separated member, no header)."""
 import io
 import tarfile
@@ -8,7 +8,7 @@ import pytest
 from ptmweave import connectors
 from ptmweave.build import build
 from ptmweave.cache import Cache
-from ptmweave.connectors import SourceDisabled, dbptm, kinet, uniprot
+from ptmweave.connectors import SourceDisabled, dbptm, uniprot
 from ptmweave.ids import Resolver
 
 from .helpers import FIXTURES, seed_uniprot
@@ -36,7 +36,7 @@ def seed_dbptm(cache, ptm_type="Phosphorylation"):
     cache.add("dbptm", dbptm.file(ptm_type), url=f"fixture://dbptm/{ptm_type}.tsv", licence="fixture", version="fixture")
 
 
-@pytest.mark.parametrize("mod", [dbptm, kinet])
+@pytest.mark.parametrize("mod", [dbptm])
 def test_status_off(mod):
     assert connectors.info(mod.NAME)["status"] == "off"
     assert mod.NAME not in connectors.default_sources()
@@ -44,19 +44,14 @@ def test_status_off(mod):
     assert m["status"] == "off" and m["licence"] == "not stated" and m["redistribution"] == "unknown"
 
 
-@pytest.mark.parametrize("mod", [dbptm, kinet])
+@pytest.mark.parametrize("mod", [dbptm])
 def test_fetch_refuses(mod, cache, monkeypatch):
     monkeypatch.setattr(cache, "download", no_network)
     with pytest.raises(SourceDisabled, match=f"^{mod.NAME} is off: No "):
         mod.fetch(cache)
 
 
-def test_kinet_read_refuses(cache):
-    with pytest.raises(SourceDisabled):
-        kinet.read(cache, Resolver())
-
-
-@pytest.mark.parametrize("name", ["dbptm", "kinet"])
+@pytest.mark.parametrize("name", ["dbptm"])
 def test_build_refuses(name, cache, monkeypatch):
     monkeypatch.setattr(cache, "download", no_network)
     with pytest.raises(SourceDisabled):

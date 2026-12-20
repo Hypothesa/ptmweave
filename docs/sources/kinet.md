@@ -1,44 +1,71 @@
 # KiNet
 
-**Status: off.** ptmweave does not download KiNet, and a build that names it is refused (`SourceDisabled`).
+**Status: opt-in, non-commercial.** Kinase–substrate interactions (`enzyme->site`, phosphorylation) aggregated by KiNet
+(formerly KinAce) from PhosphoSitePlus, iPTMNet and EPSD.
 
 | | |
 |---|---|
 | Homepage | <https://kinet.kinametrix.com/> (R Shiny portal) |
-| Code | <https://github.com/GauravPandeyLab/KiNet> |
-| Kind | edges (kinase-substrate) |
-| Licence | not stated |
-| Checked | 2026-12-20 |
-| Citation | Sekar G et al. (2024) A web portal for exploring kinase-substrate interactions. npj Syst Biol Appl 10:113. doi:10.1038/s41540-024-00442-5 |
+| Data used | Zenodo record [10212986](https://zenodo.org/records/10212986), `KinAce.zip`, 2023-11-28, 816,896 bytes, md5 `9e84ecabe9e33c4700b1a0e582700acd` |
+| Licence | the deposit: CC BY 4.0; its rows: PhosphoSitePlus CC BY-NC-SA 3.0, iPTMNet CC BY-NC-SA 4.0, EPSD not stated |
+| Read on | 2026-12-20 |
+| Citation | Sekar JAP et al. (2024) A web portal for exploring kinase-substrate interactions. npj Syst Biol Appl 10:113. doi:10.1038/s41540-024-00442-5 |
 
-## What it would give
+## Licence, and why this file
 
-Kinase-substrate interactions (`enzyme->site` edges) collected from PhosphoSitePlus, iPTMnet and EPSD (October 2023).
+- The paper's *Data availability* section says that the aggregated dataset "is maintained at
+  https://github.com/GauravPandeyLab/KiNet and was also deposited at https://zenodo.org/doi/10.5281/zenodo.10212985 on
+  November 28, 2023".
+- The Zenodo deposit (record 10212986, the only version of that concept DOI) is licensed **CC BY 4.0** in its
+  metadata. The GitHub repository has **no licence** (GitHub API, `license: null`), so its newer tables are not used.
+- The article's own CC BY-NC-ND 4.0 covers the article ("material derived from this article"), not the dataset.
+- A deposit's licence cannot lift the terms of what it aggregates. Each row names its `PrimarySource`:
+  - PhosphoSitePlus: CC BY-NC-SA 3.0, as recorded in OmniPath's resource table (phosphosite.org blocks automated
+    reading, so ptmweave could not read it there);
+  - iPTMNet: "protected under the CC BY-NC-SA 4.0 ... license"
+    (<https://research.bioinformatics.udel.edu/iptmnet/license>);
+  - EPSD: no licence on its home, download or contact pages, whose footer says "All Rights Reserved"
+    (<https://epsd.biocuckoo.cn/>).
 
-## Why it is off
+So KiNet is **opt-in and non-commercial**, and every build that uses it warns. Rows whose primary source is EPSD are
+left out (counted) unless you pass `include_unlicensed=True`. A network with them is marked no-redistribution.
 
-- **No data licence or terms of use** were found on 2026-12-20: not in the paper (the article is CC BY-NC-ND 4.0,
-  which covers the article only), not in the portal's About and FAQ sources (`about.Rmd`, `faq.Rmd`), and the GitHub
-  repository has no licence. Its upstream PhosphoSitePlus has non-commercial terms.
-- **No documented download.** The full table is offered only as a button in the portal; there is no documented file
-  URL or API, and ptmweave does not scrape. The table's column names were seen only in commented-out code, so its
-  format is not confirmed and no parser is written.
-- An older snapshot (KinAce v1, 2023-11-28) is on Zenodo under CC BY 4.0 (doi:10.5281/zenodo.10212985), but its data
-  carry the same upstream terms.
+## How it is fetched and read
 
-## What would enable it
+`ptmweave fetch kinet` downloads `https://zenodo.org/records/10212986/files/KinAce.zip?download=1` into the cache. It
+records URL, version, sha256 and licence, and checks the md5 against Zenodo's. `read` takes
+`KinAce/data/ksi_source.csv` from the zip. Its columns are `Kinase, Substrate, Site, PrimarySource, SecondarySource`
+(UniProt accessions; site as `S52`), checked on the deposited file. In it, 37,406 rows: 19,916 EPSD, 13,135
+PhosphoSitePlus, 4,355 iPTMNet.
 
-1. Terms of use for the data confirmed by the maintainers, recorded in `src/ptmweave/sources.toml` with the URL and
-   the date read (non-commercial terms would make it `opt-in`).
-2. A stable, documented download URL (or API) and a documented file format, so that `fetch` and `read` can be
-   written against it.
+| column | from |
+|---|---|
+| `source_id` | `Kinase`, checked against the mapping table |
+| `target_id` | `Substrate-<residue>-<position>-phospho` from `Site`, the residue checked against the canonical sequence |
+| `edge_type`, `sign` | `enzyme->site`, `+1` |
+| `score` | none (the deposit has none) |
+| `evidence_class` | `curated`: ptmweave's classification. The paper describes PhosphoSitePlus as "expert-curated" and EPSD as "an annotated collection of multiple curated databases". iPTMNet also includes "information extracted by text-mining", which the deposit does not mark row by row. |
+| `reference` | none (the deposit has no PMIDs) |
+| `licence` | the licences of the rows' primary sources |
 
-## How it is (not) fetched
+`read` also returns `resources`: the primary and secondary sources (e.g. `iPTMNet;HPRD`). Rows with the same
+(kinase, site) are merged. Rows not used are counted by reason:
+- a primary source whose terms ptmweave has not read;
+- EPSD by default;
+- an unmapped kinase;
+- a site whose residue does not match the canonical sequence or lies beyond it.
 
-`kinet.fetch` and `kinet.read` raise `SourceDisabled` with the reason from `sources.toml`. Were the source switched
-on without a download, they would raise `NotImplementedError("no documented download URL")`.
+On 2026-12-20, with the default, the whole table gave **14,301** edges (15,501 with `include_unlicensed=True`).
 
-## What was not run
+```python
+net = pw.build("entities.csv", sources=["omnipath", "kinet"], expand="upstream:1")
+net = pw.build("entities.csv", sources=["kinet"], source_options={"kinet": {"include_unlicensed": True}})
+```
 
-Nothing was downloaded from KiNet, and there is no reader to test. The tests only check that fetch, read and build
-refuse the source.
+## Known limits
+
+- The data are a 2023-11-28 snapshot. Newer KiNet tables exist only in the unlicensed GitHub repository.
+- There are no references or scores per edge, and text-mined iPTMNet rows are not told apart.
+- PhosphoSitePlus's terms were taken from OmniPath's record of them, not from phosphosite.org.
+- The live test downloads the real deposit (`uv run pytest -m live -k kinet`). The offline tests use an invented
+  table in the same format.

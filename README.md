@@ -32,7 +32,7 @@ package: each user downloads it into a local cache. A network you build contains
 | [Kinase Library](https://github.com/TheKinaseLibrary/kinase-library) | predicted kinase–site scores | opt-in (Python ≤ 3.13) | CC BY-NC-SA 3.0 |
 | [ProteomicsDB](https://www.proteomicsdb.org/) | protein expression, for filtering | opt-in | CC BY 2.5 data; service for research purposes |
 | [dbPTM](https://biomics.lab.nycu.edu.tw/dbPTM/) | PTM sites | off: no data licence found | not stated |
-| [KiNet](https://kinet.kinametrix.com/) | kinase–substrate pairs | off: no data licence found, no download URL | not stated |
+| [KiNet](https://kinet.kinametrix.com/) | kinase–substrate pairs | opt-in (non-commercial) | Zenodo deposit CC BY 4.0; its data PhosphoSitePlus CC BY-NC-SA 3.0, iPTMNet CC BY-NC-SA 4.0 |
 
 `ptmweave sources` prints this table with the reasons. Non-commercial sources are used only when you name them, and a
 build that uses one says so.
