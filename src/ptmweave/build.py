@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import datetime as dt
 import hashlib
+import os
 import re
 import warnings
 from pathlib import Path
@@ -122,9 +123,12 @@ _RESOLVERS: dict[str, Resolver] = {}     # fingerprint of a mapping table -> its
 def build(entities, sources: list[str] | None = None, *, min_evidence: str | None = None, expand: str | None = None,
           min_score: dict | None = None, expressed_in: str | None = None, expression_source: str = "proteomicsdb",
           mapping=None, cache: Cache | str | Path | None = None, offline: bool = False,
-          source_options: dict | None = None, use_index: bool = True) -> Network:
+          source_options: dict | None = None, use_index: bool = True, use_graph: bool | None = None) -> Network:
     """Build a network on the entities of a table (a path to CSV/TSV or a DataFrame).
 
+    - ``use_graph``: read indexed edge sources through the memory-mapped CSR graph (``ptmweave.graph``), built from
+      the parquet index on first use; same network. Default on; ``False`` or ``PTMWEAVE_GRAPH=0`` reads the parquet
+      index directly.
     - ``use_index``: read sources from their index in the cache (built on first use; see ``ptmweave.index``);
       False parses the cached files every time.
     - ``sources``: connector names; default: the edge sources whose status is "on". A source that is off is refused;
@@ -141,6 +145,8 @@ def build(entities, sources: list[str] | None = None, *, min_evidence: str | Non
     - ``source_options``: ``{source: {option: value}}`` passed to the connector (e.g. OmniPath's ``licence``).
     """
     cache = cache if isinstance(cache, Cache) else Cache(cache, offline=offline)
+    if use_graph is None:
+        use_graph = os.environ.get("PTMWEAVE_GRAPH", "1") != "0"
     source_options = source_options or {}
     names = list(sources) if sources is not None else connectors.default_sources()
     steps = _parse_expand(expand)
@@ -192,14 +198,18 @@ def build(entities, sources: list[str] | None = None, *, min_evidence: str | Non
         opts = source_options.get(n, {})
         _ensure_cached(cache, n, mod, **opts)
         targets = sites | covered
-        if use_index and getattr(mod, "INDEXABLE", False):
+        if use_index and getattr(mod, "INDEXABLE", False) and use_graph:
+            from . import graph as _graph
+
+            e, ix = _graph.read(cache, n, mod, resolver, fingerprint, opts, targets)
+        elif use_index and getattr(mod, "INDEXABLE", False):
             e, ix = _index.read(cache, n, mod, resolver, fingerprint, opts, targets=targets)
         else:
             e, ix = mod.read(cache, resolver, sites=sorted(sites), proteins=sorted(covered), **opts), None
         e = e[e["target_id"].isin(targets)]          # every edge the build can use ends at an entity
         meta = mod.meta(cache, **opts)
         if ix:
-            meta["index"] = {k: ix[k] for k in ("key", "built", "rows", "used") if k in ix}
+            meta["index"] = {k: ix[k] for k in ("key", "built", "rows", "used", "graph") if k in ix}
         flags = e.attrs.get("licence_flags", {})
         meta["non_commercial"] = flags.get("non_commercial", meta["non_commercial"])
         meta["no_redistribution"] = flags.get("no_redistribution", meta["redistribution"] in ("no", "unknown"))

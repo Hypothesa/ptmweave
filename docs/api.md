@@ -95,3 +95,23 @@ clear-index [SOURCE]` removes the indexes. Like the cached files, an index is ne
 
 KiNet is indexed like OmniPath, and dbPTM's site table by site id. Not indexed: the Kinase Library, which scores only the sites asked for, and ProteomicsDB, which is fetched per
 protein.
+
+## The graph index: `ptmweave.graph`
+
+On top of the parquet index, each edge source gets a CSR graph: `<cache>/<source>/_graph/<key>/`. It holds
+`edges.arrow` (uncompressed Arrow IPC, memory-mapped), the sorted node ids, and `in_indptr`, `out_indptr` and
+`out_rows` (`.npy`, memory-mapped). It is built from the parquet index the first time it is needed, and its key is
+the index's key plus the graph format. Every open checks the sha256 of every file against its `manifest.json`. A
+mismatch is never read: the graph is rebuilt, with a warning. `build` uses the graph by default and gives the same
+network. `use_graph=False` or `PTMWEAVE_GRAPH=0` reads the parquet index directly.
+
+```python
+from ptmweave import graph
+g, info = graph.graph_for(cache, "ptmcode", module, resolver, mapping_fingerprint, {})
+ids = g.node_ids(["P04637-S-15-phospho", "unknown"])   # -1 for unknown; g.last_unknown == 1
+g.in_edges(ids)      # pyarrow Table: edges ending at these nodes (upstream)
+g.out_edges(ids)     # edges starting at them (downstream); no build option uses this yet
+g.in_degree(ids), g.out_degree(ids)
+```
+
+Measured numbers, and what was not measured, are in `BENCHMARKS.md`.
