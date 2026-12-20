@@ -1,11 +1,200 @@
-"""The `ptmweave` command line."""
+"""ptmweave: PTM and regulatory networks from public databases, restricted to the entities in your data."""
+from __future__ import annotations
+
 import argparse
+import json
+import sys
+import textwrap
+import warnings
 
 from . import __version__
 
 
-def main(argv=None) -> int:
+def _options(pairs: list[str]) -> dict:
+    """KEY=VALUE pairs; a value with commas becomes a list."""
+    out = {}
+    for p in pairs or []:
+        if "=" not in p:
+            raise SystemExit(f"ptmweave: option {p!r} is not KEY=VALUE")
+        k, v = p.split("=", 1)
+        out[k.strip()] = [x for x in v.split(",") if x] if "," in v else v
+    return out
+
+
+def _source_options(pairs: list[str]) -> dict:
+    """SOURCE.KEY=VALUE pairs -> {source: {key: value}}."""
+    out: dict = {}
+    for k, v in _options(pairs).items():
+        if "." not in k:
+            raise SystemExit(f"ptmweave: --option {k}=... needs SOURCE.KEY=VALUE, e.g. omnipath.licence=academic")
+        src, key = k.split(".", 1)
+        out.setdefault(src, {})[key] = v
+    return out
+
+
+def cmd_sources(args) -> int:
+    from .connectors import sources
+
+    rows = sources()
+    print(f"{'source':<16}{'status':<8}{'kind':<12}{'licence':<34}checked")
+    for name, e in rows.items():
+        lic = e["licence"] if len(e["licence"]) <= 32 else e["licence"][:31] + "…"
+        print(f"{name:<16}{e['status']:<8}{e['kind']:<12}{lic:<34}{e['checked']}")
+    if args.verbose:
+        for name, e in rows.items():
+            print(f"\n{name} ({e['title']}, {e['homepage']}): {e['status']}")
+            print(f"  licence: {e['licence']} ({e['licence_url']})")
+            for key in ("reason", "notes"):
+                if e.get(key):
+                    print(textwrap.indent(textwrap.fill(" ".join(e[key].split()), 100), "  "))
+    else:
+        print("\n`ptmweave sources -v` gives the terms and the reason for each status.")
+    return 0
+
+
+def cmd_fetch(args) -> int:
+    from .cache import Cache
+    from .connectors import module, require_enabled
+
+    require_enabled(args.source)
+    cache = Cache(args.cache)
+    opts = _options(args.option)
+    if args.proteins:
+        opts["proteins"] = args.proteins.split(",")
+    records = module(args.source).fetch(cache, **opts)
+    failed = 0
+    for r in records or []:
+        if r.get("error"):
+            failed += 1
+            print(f"{args.source}: FAILED {r.get('file') or r.get('protein') or ''}: {r['error']}", file=sys.stderr)
+        else:
+            print(f"{args.source}: {r['file']}  {r.get('version') or ''}  sha256 {r['sha256'][:12]}…  {r['url']}")
+    print(f"cached in {cache.folder(args.source)}")
+    return 1 if failed else 0
+
+
+def cmd_build(args) -> int:
+    from .build import build
+
+    min_score = {k: float(v) for k, v in _options(args.min_score).items()}
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
+        net = build(args.entities, sources=args.sources.split(",") if args.sources else None,
+                    min_evidence=args.min_evidence, expand=args.expand, min_score=min_score,
+                    expressed_in=args.expressed_in, mapping=args.mapping, cache=args.cache, offline=args.offline,
+                    source_options=_source_options(args.option))
+    for w in caught:
+        print(f"warning: {w.message}", file=sys.stderr)
+    out = net.write(args.output, csv=args.csv)
+    net.summary()
+    print(f"written to {out}")
+    return 0
+
+
+def cmd_show(args) -> int:
+    from .network import read
+
+    read(args.directory).summary()
+    return 0
+
+
+def cmd_check(args) -> int:
+    from .network import check
+
+    problems = check(args.directory)
+    for p in problems:
+        print(f"check: {p}")
+    print("check: valid ptmweave-network/1" if not problems else f"check: {len(problems)} problem(s)")
+    return 1 if problems else 0
+
+
+def cmd_licences(args) -> int:
+    from .network import read
+
+    m = read(args.directory).manifest
+    if args.json:
+        print(json.dumps({"licences": m["licences"], "sources": m["sources"]}, indent=1))
+        return 0
+    lic = m["licences"]
+    print("licences in this network: " + ("; ".join(lic["licences"]) or "none"))
+    print(f"non-commercial data: {'YES' if lic['non_commercial'] else 'no'}")
+    print(f"data that may not be redistributed, or of unknown terms: {'YES' if lic['no_redistribution'] else 'no'}")
+    for name, s in m["sources"].items():
+        print(f"\n{name}: {s['title']}, version {s.get('version') or 'not given'}")
+        print(f"  licence: {s['licence']} ({s['licence_url']})")
+        if s.get("citation"):
+            print(f"  cite: {s['citation']}")
+        for f in s.get("files", []):
+            print(f"  file: {f['file']} from {f['url']}, {f['retrieved']}, sha256 {f['sha256']}")
+    for n in lic.get("notes", []):
+        print(f"\nnote: {n}")
+    return 0
+
+
+def cmd_cache_dir(args) -> int:
+    from .cache import Cache
+
+    print(Cache(args.cache).root)
+    return 0
+
+
+def parser() -> argparse.ArgumentParser:
     ap = argparse.ArgumentParser(prog="ptmweave", description=__doc__)
     ap.add_argument("--version", action="version", version=f"ptmweave {__version__}")
-    ap.parse_args(argv)
-    return 0
+    sub = ap.add_subparsers(dest="command", required=True)
+    cache_help = "cache folder (default: PTMWEAVE_CACHE or the user cache folder)"
+
+    p = sub.add_parser("sources", help="list the connectors, their status and licences")
+    p.add_argument("-v", "--verbose", action="store_true", help="show the terms and the reason for each status")
+    p.set_defaults(func=cmd_sources)
+
+    p = sub.add_parser("fetch", help="download one source into the cache and record it")
+    p.add_argument("source")
+    p.add_argument("--cache", help=cache_help)
+    p.add_argument("--proteins", help="comma-separated accessions (ProteomicsDB fetches per protein)")
+    p.add_argument("-o", "--option", action="append", metavar="KEY=VALUE", help="a connector option, repeatable")
+    p.set_defaults(func=cmd_fetch)
+
+    p = sub.add_parser("build", help="build a network on the entities of a table and write format v1")
+    p.add_argument("entities", help="CSV or TSV: uniprot or gene; residue, position, ptm for sites")
+    p.add_argument("-o", "--output", required=True, help="the network directory to write")
+    p.add_argument("--sources", help="comma-separated connectors (default: the edge sources that are on)")
+    p.add_argument("--min-evidence", choices=["curated", "high-throughput", "predicted", "co-evolution"])
+    p.add_argument("--expand", help="upstream:1 adds regulators one step upstream")
+    p.add_argument("--min-score", action="append", metavar="SOURCE=X", help="per-source score threshold, repeatable")
+    p.add_argument("--expressed-in", help="keep added regulators expressed in this tissue/cell line (ProteomicsDB)")
+    p.add_argument("--mapping", help="identifier mapping table instead of the cached UniProt table")
+    p.add_argument("--option", action="append", metavar="SOURCE.KEY=VALUE", help="a connector option, repeatable")
+    p.add_argument("--csv", action="store_true", help="also write nodes.csv and edges.csv")
+    p.add_argument("--cache", help=cache_help)
+    p.add_argument("--offline", action="store_true", help="use only cached files")
+    p.set_defaults(func=cmd_build)
+
+    for name, func, text in (("show", cmd_show, "summarise a network"),
+                             ("check", cmd_check, "validate a network against the format v1 schema")):
+        p = sub.add_parser(name, help=text)
+        p.add_argument("directory")
+        p.set_defaults(func=func)
+
+    p = sub.add_parser("licences", help="the licences, sources and citations of a network")
+    p.add_argument("directory")
+    p.add_argument("--json", action="store_true")
+    p.set_defaults(func=cmd_licences)
+
+    p = sub.add_parser("cache-dir", help="print the cache folder")
+    p.add_argument("--cache", help=cache_help)
+    p.set_defaults(func=cmd_cache_dir)
+    return ap
+
+
+def main(argv=None) -> int:
+    args = parser().parse_args(argv)
+    try:
+        return args.func(args)
+    except (ValueError, KeyError, RuntimeError, FileNotFoundError, ImportError) as e:
+        print(f"ptmweave {args.command}: {e}", file=sys.stderr)
+        return 1
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
