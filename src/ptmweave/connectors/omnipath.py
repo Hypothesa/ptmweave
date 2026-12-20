@@ -9,6 +9,8 @@ service's ``license`` parameter did not filter rows on 2026-12-20. Option ``lice
   those resources' names and references stay in the row;
 - ``"academic"`` (opt-in, non-commercial): every row is kept, with all its resources; resources whose licence is
   composite or unknown are kept and listed in ``df.attrs["unconfirmed_resources"]``.
+
+Complexes (``COMPLEX:P1_P2``) are expanded into their member proteins (option ``complexes``, default ``"members"``).
 """
 from __future__ import annotations
 
@@ -123,14 +125,24 @@ def _flag(value) -> bool:
     return str(value).strip().lower() in ("true", "1", "yes")
 
 
-def _protein(resolver, value, role) -> tuple[str | None, str | None]:
+def _proteins(resolver, value, role, complexes: str = "members") -> tuple[list[tuple[str, str | None]], str | None]:
+    """([(accession, gene), ...], None) or ([], reason). A complex ``COMPLEX:P1_P2`` gives its members (option
+    ``complexes="members"``, the default) only if every member maps; ``complexes="drop"`` does not use it."""
     text = "" if value is None or (isinstance(value, float) and pd.isna(value)) else str(value).strip()
     if text.startswith("COMPLEX:"):
-        return None, f"{role} is a complex"
+        if complexes == "drop":
+            return [], f"{role} is a complex (complexes='drop')"
+        members = []
+        for m in text[len("COMPLEX:"):].split("_"):
+            acc, why = resolver.protein(m)
+            if acc is None:
+                return [], f"{role} is a complex with a member that does not map: {why}"
+            members.append((acc, resolver.gene_of.get(acc)))
+        return sorted(set(members)), None
     if ":" in text:
-        return None, f"{role} is not a protein ({text.split(':', 1)[0]} id)"
+        return [], f"{role} is not a protein ({text.split(':', 1)[0]} id)"
     acc, why = resolver.protein(text)
-    return (acc, None) if acc else (None, f"{role}: {why}")
+    return ([(acc, None)], None) if acc else ([], f"{role}: {why}")
 
 
 def _table(cache, key) -> pd.DataFrame:
@@ -138,9 +150,15 @@ def _table(cache, key) -> pd.DataFrame:
 
 
 def read(cache, resolver, sites=None, proteins=None, licence: str = "commercial", datasets=None,
-         **options) -> pd.DataFrame:
-    """The edges of the requested datasets in format v1 columns, plus source_gene and target_gene."""
+         complexes: str = "members", **options) -> pd.DataFrame:
+    """The edges of the requested datasets in format v1 columns, plus source_gene and target_gene.
+
+    A complex (``COMPLEX:P1_P2``, e.g. AP-1 as a TF in CollecTRI) is expanded into one edge per member protein when
+    ``complexes="members"`` (default); ``"drop"`` leaves such rows out. ``df.attrs["complexes"]`` counts them."""
     mode = _mode(licence)
+    if complexes not in ("members", "drop"):
+        raise ValueError(f"omnipath: complexes={complexes!r}; members or drop")
+    complex_rows = 0
     licences = _licences(cache)
     dropped: dict[str, int] = {}
     unconfirmed: set[str] = set()
@@ -179,41 +197,52 @@ def read(cache, resolver, sites=None, proteins=None, licence: str = "commercial"
                     drop(f"{key}: no resource named")
                     continue
             # identifiers
-            source_id, why = _protein(resolver, row[src_col], src_col)
-            if source_id is None:
+            sources, why = _proteins(resolver, row[src_col], src_col, complexes)
+            if not sources:
                 drop(f"{key}: {why}")
                 continue
             if key == "enzsub":
                 if row[tgt_col].startswith("COMPLEX:"):
-                    target_id, why = None, "substrate is a complex"
+                    targets, why = [], "substrate is a complex (a site needs one protein)"
                 else:
                     target_id, why = resolver.site(row[tgt_col], row["residue_type"], row["residue_offset"],
                                                    row["modification"])
-                    why = why and f"substrate: {why}"
+                    targets, why = ([(target_id, None)], None) if target_id else ([], f"substrate: {why}")
                 sign = -1 if row["modification"].strip().lower().startswith("de") else 1
             else:
-                target_id, why = _protein(resolver, row[tgt_col], tgt_col)
+                targets, why = _proteins(resolver, row[tgt_col], tgt_col, complexes)
                 stim, inh = _flag(row["is_stimulation"]), _flag(row["is_inhibition"])
                 sign = 1 if stim and not inh else -1 if inh and not stim else 0
-            if target_id is None:
+            if not targets:
                 drop(f"{key}: {why}")
                 continue
+            from_complex = str(row[src_col]).startswith("COMPLEX:") or str(row[tgt_col]).startswith("COMPLEX:")
+            complex_rows += from_complex
             kept_set = set(kept)
             refs = set()
             for ref in _split(row["references"]):
                 res, _, pmid = ref.partition(":")
                 if res in kept_set and pmid.strip():
                     refs.add((res, pmid.strip()))
-            k = (source_id, target_id, EDGE_TYPE[key])
-            e = merged.setdefault(k, {"resources": set(), "refs": set(), "signs": set(), "versions": set(),
-                                      "source_gene": None, "target_gene": None})
-            e["resources"] |= kept_set
-            e["refs"] |= refs
-            e["signs"].add(sign)
-            if version:
-                e["versions"].add(version)
-            e["source_gene"] = e["source_gene"] or (row.get(src_gene) or None)
-            e["target_gene"] = e["target_gene"] or (row.get(tgt_gene) or None)
+            single_src = len(sources) == 1 and not str(row[src_col]).startswith("COMPLEX:")
+            single_tgt = len(targets) == 1 and not str(row[tgt_col]).startswith("COMPLEX:")
+            for source_id, s_gene in sources:
+                for target_id, t_gene in targets:
+                    if source_id == target_id and key != "enzsub":
+                        continue                     # a complex member does not regulate itself through the complex
+                    k = (source_id, target_id, EDGE_TYPE[key])
+                    e = merged.setdefault(k, {"resources": set(), "refs": set(), "signs": set(), "versions": set(),
+                                              "source_gene": None, "target_gene": None, "direct": False,
+                                              "via_complex": False})
+                    e["resources"] |= kept_set
+                    e["refs"] |= refs
+                    e["signs"].add(sign)
+                    if version:
+                        e["versions"].add(version)
+                    e["direct"] |= not from_complex
+                    e["via_complex"] |= from_complex
+                    e["source_gene"] = e["source_gene"] or s_gene or ((row.get(src_gene) or None) if single_src else None)
+                    e["target_gene"] = e["target_gene"] or t_gene or ((row.get(tgt_gene) or None) if single_tgt else None)
 
     rows = []
     for (source_id, target_id, edge_type), e in merged.items():
@@ -236,6 +265,10 @@ def read(cache, resolver, sites=None, proteins=None, licence: str = "commercial"
     used = set().union(*(e["resources"] for e in merged.values())) if merged else set()
     out.attrs["dropped"] = dict(sorted(dropped.items()))
     out.attrs["unconfirmed_resources"] = sorted(unconfirmed & used)
+    out.attrs["complexes"] = {
+        "mode": complexes, "rows_expanded": int(complex_rows),
+        "edges_from_complexes": sum(e["via_complex"] for e in merged.values()),
+        "edges_only_from_complexes": sum(e["via_complex"] and not e["direct"] for e in merged.values())}
     out.attrs["licence_flags"] = {
         "non_commercial": any(_purpose(licences.get(r)) != "commercial" for r in used),
         "no_redistribution": any((licences.get(r) or {}).get("sharing") not in ("free", "alike") for r in used),

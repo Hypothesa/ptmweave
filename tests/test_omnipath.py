@@ -48,6 +48,11 @@ def test_read_commercial_default(cache, resolver):
         ("Q9ZZC3", "Q9ZZD4", "tf->gene"),
         ("Q9ZZA1", "Q9ZZB2", "protein-protein"),
         ("Q9ZZD4", "Q9ZZA1", "protein-protein"),
+        # complexes expanded into their members
+        ("Q9ZZA1", "Q9ZZB2-T-20-phospho", "enzyme->site"),
+        ("Q9ZZD4", "Q9ZZB2-T-20-phospho", "enzyme->site"),
+        ("Q9ZZC3", "Q9ZZA1", "tf->gene"),
+        ("Q9ZZD4", "Q9ZZA1", "tf->gene"),
     }
     # two rows merged; only the commercial resource's evidence kept; score = distinct (resource, PMID) pairs
     k = e[("Q9ZZA1", "Q9ZZB2-S-8-phospho", "enzyme->site")]
@@ -68,8 +73,6 @@ def test_dropped_rows_are_counted_with_reasons(cache, resolver):
     d = omnipath.read(cache, resolver).attrs["dropped"]
     assert d.pop("enzsub: no resource whose licence allows commercial use") == 3
     assert d.pop("collectri: no resource whose licence allows commercial use") == 1
-    assert d.pop("enzsub: enzyme is a complex") == 1
-    assert d.pop("collectri: source is a complex") == 1
     assert d.pop("omnipath: source is not a protein (CHEBI id)") == 1
     assert d.pop("omnipath: interaction type 'transcriptional' is not post_translational") == 1
     assert d.pop("enzsub: enzyme: accession not in the mapping table (obsolete, secondary, or another species?)") == 1
@@ -100,7 +103,7 @@ def test_datasets_option_and_flags(cache, resolver):
         omnipath.read(cache, resolver, datasets=["kinaseextra"])
     with pytest.raises(ValueError, match="licence"):
         omnipath.read(cache, resolver, licence="ignore")
-    assert len(omnipath.read(cache, resolver, unknown_option=1)) == 7
+    assert len(omnipath.read(cache, resolver, unknown_option=1)) == 11
 
 
 def test_meta(cache):
@@ -146,8 +149,10 @@ def test_build_end_to_end(cache, tmp_path):
     net = build(FIXTURES / "entities.csv", sources=["omnipath"], expand="upstream:1", cache=cache)
     pairs = set(zip(net.edges["source_id"], net.edges["target_id"], net.edges["edge_type"]))
     assert pairs == {("Q9ZZA1", "Q9ZZB2-S-8-phospho", "enzyme->site"), ("Q9ZZA1", "Q9ZZB2", "protein-protein"),
-                     ("Q9ZZD4", "Q9ZZB2-S-8-phospho", "enzyme->site"), ("Q9ZZC3", "Q9ZZB2", "tf->gene")}
+                     ("Q9ZZD4", "Q9ZZB2-S-8-phospho", "enzyme->site"), ("Q9ZZC3", "Q9ZZB2", "tf->gene"),
+                     ("Q9ZZC3", "Q9ZZA1", "tf->gene"), ("Q9ZZD4", "Q9ZZA1", "tf->gene")}   # from a TF complex
     src = net.manifest["sources"]["omnipath"]
+    assert src["complexes"]["mode"] == "members" and src["complexes"]["rows_expanded"] == 2
     assert src["non_commercial"] is False and src["rows_not_used"]
     assert pw.check(net.write(tmp_path / "n")) == []
     with pytest.warns(NonCommercialWarning, match="OmniPath"):
@@ -170,3 +175,26 @@ def test_live_fetch_and_read(tmp_path):
     assert set(EDGE_COLUMNS) <= set(df.columns)
     assert set(df["edge_type"]) == {"enzyme->site", "tf->gene", "protein-protein"}
     assert omnipath.meta(c)["version"].startswith("omnipath-server")
+
+
+def test_complexes_are_expanded_into_members(cache, resolver):
+    df = omnipath.read(cache, resolver)
+    e = edges(df)
+    tf = e[("Q9ZZD4", "Q9ZZA1", "tf->gene")]
+    assert (tf.source_gene, tf.target_gene, tf.reference, tf.sign) == ("REGD", "KINA", "PMID:1000023", 1)
+    assert e[("Q9ZZA1", "Q9ZZB2-T-20-phospho", "enzyme->site")].source_gene == "KINA"   # member's own gene
+    assert df.attrs["complexes"] == {"mode": "members", "rows_expanded": 2, "edges_from_complexes": 4,
+                                     "edges_only_from_complexes": 4}
+    dropped = omnipath.read(cache, resolver, complexes="drop")
+    assert len(dropped) == 7
+    assert dropped.attrs["dropped"]["enzsub: enzyme is a complex (complexes='drop')"] == 1
+    assert dropped.attrs["dropped"]["collectri: source is a complex (complexes='drop')"] == 1
+    with pytest.raises(ValueError, match="complexes"):
+        omnipath.read(cache, resolver, complexes="split")
+
+
+def test_complex_with_an_unmapped_member_is_not_used(cache, resolver):
+    from ptmweave.connectors.omnipath import _proteins
+    assert _proteins(resolver, "COMPLEX:Q9ZZA1_Q9ZZD4", "source") == ([("Q9ZZA1", "KINA"), ("Q9ZZD4", "REGD")], None)
+    members, why = _proteins(resolver, "COMPLEX:Q9ZZA1_P99999", "source")
+    assert members == [] and why.startswith("source is a complex with a member that does not map")

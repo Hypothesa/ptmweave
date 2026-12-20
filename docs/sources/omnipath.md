@@ -116,11 +116,21 @@ category "Undefined"):
 - `PhosphoNetworks`: **high-throughput** (a protein-microarray screen);
 - every other resource: **curated**.
 
+**Complexes.** OmniPath writes a complex as `COMPLEX:` plus its members' accessions joined by `_` (e.g. AP-1 as a TF in
+CollecTRI, `COMPLEX:<FOS>_<JUN>`; on 2026-12-20 about 22,800 of 64,500 CollecTRI rows and 51,300 of 86,200
+`omnipath`-dataset rows had a complex as source). With option `complexes="members"` (default) a complex end becomes one
+edge per member protein, with the row's sign, evidence and references; a member does not get an edge to itself
+through its own complex. A complex is used only if every member maps; otherwise the row is counted as not used. A
+complex as the substrate of an `enzsub` row is not used (a site belongs to one protein). The manifest records
+`sources.omnipath.complexes`: rows expanded, edges from complexes, and edges that come *only* from complexes. Format
+v1 has no column marking an edge as complex-derived, so those counts are the record. `complexes="drop"` leaves such
+rows out (counted).
+
 Rows giving the same (source, target, edge type) are merged into one edge: resources and references are united, the
 score recomputed, and the sign kept if all rows agree, else `0`.
 
 Rows not used, counted by reason (`df.attrs["dropped"]`, the manifest's `rows_not_used`): no resource allowing
-commercial use (default mode), a complex (`COMPLEX:...`), a non-protein id (e.g. `CHEBI:`), an accession not in the
+commercial use (default mode), a complex with a member that does not map (or any complex with `complexes="drop"`), a non-protein id (e.g. `CHEBI:`), an accession not in the
 mapping table, a site whose residue does not match the canonical sequence or lies beyond it, an unknown modification,
 and `omnipath` rows whose `type` is not `post_translational`.
 
@@ -130,6 +140,8 @@ and `omnipath` rows whose `type` is not `post_translational`.
   treated as not confirmed (dropped by default).
 - In the default mode a composite resource such as `CollecTRI` is not kept, so its references are left out; many
   CollecTRI edges are kept only through their commercially licensed constituent resources, and some are dropped.
+- An edge from a complex member means "this protein is part of a complex reported to regulate the target", not
+  that the member alone does; check `complexes` in the manifest, or build with `complexes="drop"` to compare.
 - The score counts references, not their quality; it is comparable only within OmniPath.
 - `sites` and `proteins` are not used to restrict the download: the whole human datasets are fetched and filtered locally.
 - The evidence classes for MIMP and PhosphoNetworks are ptmweave's decision; all other resources are taken as curated,

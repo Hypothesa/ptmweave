@@ -184,6 +184,8 @@ def build(entities, sources: list[str] | None = None, *, min_evidence: str | Non
             meta["options"] = opts
         if e.attrs.get("dropped"):
             meta["rows_not_used"] = group_reasons(e.attrs["dropped"])
+        if e.attrs.get("complexes"):
+            meta["complexes"] = dict(e.attrs["complexes"])
         if e.attrs.get("unconfirmed_resources"):
             meta["unconfirmed_resources"] = list(e.attrs["unconfirmed_resources"])
         manifest_sources[n] = meta
