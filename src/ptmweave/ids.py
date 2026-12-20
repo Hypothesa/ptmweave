@@ -91,22 +91,25 @@ class Resolver:
         r = cls()
         if table is None:
             return r
-        for row in table.itertuples(index=False):
-            acc = str(row.uniprot).strip()
+        n = len(table)
+
+        def col(name):
+            return table[name].astype(object).tolist() if name in table else [None] * n
+
+        split = re.compile(r"[\s;,]+").split
+        for acc, entry, gene, syn, seq in zip(col("uniprot"), col("entry_name"), col("gene"), col("synonyms"),
+                                              col("sequence")):
+            acc = str(acc).strip()
             r.accessions.add(acc)
-            entry = getattr(row, "entry_name", None)
             if isinstance(entry, str) and entry:
                 r.by_entry[entry.upper()] = acc
-            gene = getattr(row, "gene", None)
             if isinstance(gene, str) and gene:
                 r.by_gene.setdefault(gene.upper(), set()).add(acc)
                 r.gene_of[acc] = gene
-            syn = getattr(row, "synonyms", None)
             if isinstance(syn, str) and syn:
-                for s in re.split(r"[\s;,]+", syn):
-                    if s:
-                        r.by_synonym.setdefault(s.upper(), set()).add(acc)
-            seq = getattr(row, "sequence", None)
+                for x in split(syn):
+                    if x:
+                        r.by_synonym.setdefault(x.upper(), set()).add(acc)
             if isinstance(seq, str) and seq:
                 r.sequence_of[acc] = seq
         return r

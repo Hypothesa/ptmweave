@@ -22,17 +22,20 @@ import re
 
 import numpy as np
 import pandas as pd
+import pyarrow as pa
+import pyarrow.compute as pc
+from pyarrow import csv as pacsv
 
 from ..network import EDGE_COLUMNS
 from . import info, source_meta
 
 NAME = "ptmcode"
+INDEXABLE = True      # proteins only skips rows early; the rows kept for an entity do not depend on it
 BASE = "https://ptmcode.embl.de/data/"
 FILES = {"within": "PTMcode2_associations_within_proteins.txt.gz",
          "between": "PTMcode2_associations_between_proteins.txt.gz"}
 URLS = {k: BASE + f for k, f in FILES.items()}
 SPECIES = "Homo sapiens"
-CHUNKSIZE = 500_000
 
 WITHIN_COLUMNS = ["Protein", "Species", "PTM1", "Residue1", "rRCS1", "Propagated1", "PTM2", "Residue2", "rRCS2",
                   "Propagated2", "Coevolution_evidence", "same_residue(competition)_evidence", "Manual_evidence",
@@ -148,14 +151,20 @@ def read(cache, resolver, sites=None, proteins=None, files=None, include_propaga
         if columns != COLUMNS[key]:
             raise ValueError(f"ptmcode: {FILES[key]} has the columns {columns}, expected {COLUMNS[key]}")
         g1, g2 = ("Protein", "Protein") if key == "within" else ("Protein1", "Protein2")
-        reader = pd.read_csv(path, sep="\t", compression="gzip", header=None, names=columns, skiprows=skip,
-                             dtype=str, na_filter=False, chunksize=CHUNKSIZE, quoting=3)
-        for chunk in reader:
-            human = chunk["Species"] == SPECIES
-            drop(f"species other than {SPECIES}", (~human).sum())
-            c = chunk[human]
-            if c.empty:
+        malformed: list[int] = []
+        reader = pacsv.open_csv(
+            pa.input_stream(str(path), compression="gzip"),
+            read_options=pacsv.ReadOptions(column_names=columns, skip_rows=skip, block_size=32 << 20),
+            parse_options=pacsv.ParseOptions(delimiter="\t", quote_char=False,
+                                             invalid_row_handler=lambda row, seen=malformed: seen.append(1) or "skip"),
+            convert_options=pacsv.ConvertOptions(column_types={col: pa.string() for col in columns}))
+        for batch in reader:
+            is_human = pc.fill_null(pc.equal(batch.column("Species"), SPECIES), False)
+            n_human = pc.sum(is_human).as_py() or 0
+            drop(f"species other than {SPECIES}", batch.num_rows - n_human)
+            if not n_human:
                 continue
+            c = pa.Table.from_batches([batch]).filter(is_human).to_pandas()
             flag = {col: c[col].str.strip() == "1" for col in
                     ("Manual_evidence", "Structure_distance_evidence", "Coevolution_evidence",
                      "same_residue(competition)_evidence", "Propagated1", "Propagated2") if col in c}
@@ -174,30 +183,54 @@ def read(cache, resolver, sites=None, proteins=None, files=None, include_propaga
             c, evidence = c[keep], evidence[keep]
             if c.empty:
                 continue
-            rows = []
-            for gene1, gene2, ptm1, res1, ptm2, res2, ev in zip(c[g1], c[g2], c["PTM1"], c["Residue1"], c["PTM2"],
-                                                                c["Residue2"], evidence):
-                (a1, w1), (a2, w2) = protein(gene1), protein(gene2)
-                if a1 is None or a2 is None:
-                    drop(f"protein not resolved: {_reason(w1 or w2)}", 1)
-                    continue
-                if wanted is not None and not (a1 in wanted and a2 in wanted):
-                    drop("outside the requested proteins", 1)
-                    continue
-                (s1, w1), (s2, w2) = site(gene1, res1, ptm1), site(gene2, res2, ptm2)
-                if s1 is None or s2 is None:
-                    drop(f"site not resolved: {w1 or w2}", 1)
-                    continue
-                if s1 == s2:
-                    drop("both PTMs map to the same site id", 1)
-                    continue
-                n1, n2 = resolver.gene_of.get(a1, gene1), resolver.gene_of.get(a2, gene2)
-                rows.append((s1, s2, n1, n2, ev) if s1 < s2 else (s2, s1, n2, n1, ev))
-            if rows:
-                f = pd.DataFrame(rows, columns=["source_id", "target_id", "source_gene", "target_gene",
-                                                "evidence_class"])
-                f["db_version"] = version
-                frames.append(f)
+            # proteins: each distinct name is resolved once, then mapped column-wise
+            for g in pd.unique(pd.concat([c[g1], c[g2]])):
+                protein(g)
+            acc_of = {g: v[0] for g, v in protein_cache.items()}
+            why_of = {g: v[1] for g, v in protein_cache.items()}
+            a1, a2 = c[g1].map(acc_of), c[g2].map(acc_of)
+            bad = a1.isna() | a2.isna()
+            if bad.any():
+                why = c[g1].map(why_of).where(a1.isna(), c[g2].map(why_of))[bad]
+                for reason, n in why.map(_reason).value_counts().items():
+                    drop(f"protein not resolved: {reason}", n)
+            ok = ~bad
+            if wanted is not None:
+                outside = ok & ~(a1.isin(wanted) & a2.isin(wanted))
+                drop("outside the requested proteins", outside.sum())
+                ok &= ~outside
+            c, evidence, a1, a2 = c[ok], evidence[ok], a1[ok], a2[ok]
+            if c.empty:
+                continue
+            # sites, likewise
+            k1 = c[g1] + "\t" + c["Residue1"] + "\t" + c["PTM1"]
+            k2 = c[g2] + "\t" + c["Residue2"] + "\t" + c["PTM2"]
+            for k in pd.unique(pd.concat([k1, k2])):
+                site(*k.split("\t"))
+            sid_of = {"\t".join(k): v[0] for k, v in site_cache.items()}
+            swhy_of = {"\t".join(k): v[1] for k, v in site_cache.items()}
+            s1, s2 = k1.map(sid_of), k2.map(sid_of)
+            bad = s1.isna() | s2.isna()
+            if bad.any():
+                why = k1.map(swhy_of).where(s1.isna(), k2.map(swhy_of))[bad]
+                for reason, n in why.value_counts().items():
+                    drop(f"site not resolved: {reason}", n)
+            same_id = ~bad & (s1 == s2)
+            drop("both PTMs map to the same site id", same_id.sum())
+            ok = ~bad & ~same_id
+            if not ok.any():
+                continue
+            c, evidence, a1, a2, s1, s2 = c[ok], evidence[ok], a1[ok], a2[ok], s1[ok], s2[ok]
+            n1 = a1.map(resolver.gene_of).fillna(c[g1])
+            n2 = a2.map(resolver.gene_of).fillna(c[g2])
+            swap = (s1 > s2).to_numpy()
+            f = pd.DataFrame({
+                "source_id": np.where(swap, s2, s1), "target_id": np.where(swap, s1, s2),
+                "source_gene": np.where(swap, n2, n1), "target_gene": np.where(swap, n1, n2),
+                "evidence_class": evidence.to_numpy()})
+            f["db_version"] = version
+            frames.append(f)
+        drop("malformed line", len(malformed))
 
     cols = [*EDGE_COLUMNS, "source_gene", "target_gene"]
     if not frames:

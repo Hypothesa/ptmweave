@@ -148,7 +148,12 @@ def test_build_end_to_end(cache, tmp_path):
     assert pairs(net.edges) == {(KINA_S15, SUBB_S8): "curated"}
     src = net.manifest["sources"]["ptmcode"]
     assert src["non_commercial"] is True
-    assert src["rows_not_used"]["outside the requested proteins"] == 3
+    assert src["index"]["used"] == "built"          # the whole table was read once, so nothing is "outside"
+    assert "outside the requested proteins" not in src["rows_not_used"]
+    with pytest.warns(NonCommercialWarning):
+        plain = build(FIXTURES / "entities.csv", sources=["ptmcode"], cache=cache, use_index=False)
+    assert pairs(plain.edges) == pairs(net.edges)
+    assert plain.manifest["sources"]["ptmcode"]["rows_not_used"]["outside the requested proteins"] == 3
     assert net.manifest["licences"]["non_commercial"] is True
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")

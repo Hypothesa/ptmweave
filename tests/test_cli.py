@@ -64,3 +64,21 @@ def test_errors_are_reported_not_raised(cache_dir, tmp_path, capsys):
     assert "ptmweave fetch uniprot" in capsys.readouterr().err
     assert main(["cache-dir", "--cache", str(cache_dir)]) == 0
     assert capsys.readouterr().out.strip() == str(cache_dir)
+
+
+def test_clear_index_and_no_index(tmp_path, capsys):
+    from ptmweave import index
+    from ptmweave.cache import Cache
+
+    from .helpers import seed_uniprot
+    from .test_omnipath import seed_omnipath
+
+    c = Cache(tmp_path / "cache")
+    seed_uniprot(c)
+    seed_omnipath(c)
+    args = [str(FIXTURES / "entities.csv"), "--sources", "omnipath", "--cache", str(c.root), "--offline"]
+    assert main(["build", *args, "-o", str(tmp_path / "a"), "--no-index"]) == 0
+    assert not (c.folder("omnipath") / index.FOLDER).exists()
+    assert main(["build", *args, "-o", str(tmp_path / "b")]) == 0
+    assert main(["clear-index", "omnipath", "--cache", str(c.root)]) == 0
+    assert "removed 1 index file(s)" in capsys.readouterr().out

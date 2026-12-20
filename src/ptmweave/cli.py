@@ -82,6 +82,7 @@ def cmd_build(args) -> int:
         net = build(args.entities, sources=args.sources.split(",") if args.sources else None,
                     min_evidence=args.min_evidence, expand=args.expand, min_score=min_score,
                     expressed_in=args.expressed_in, mapping=args.mapping, cache=args.cache, offline=args.offline,
+                    use_index=not args.no_index,
                     source_options=_source_options(args.option))
     for w in caught:
         print(f"warning: {w.message}", file=sys.stderr)
@@ -109,9 +110,13 @@ def cmd_check(args) -> int:
 
 
 def cmd_licences(args) -> int:
-    from .network import read
+    from pathlib import Path
 
-    m = read(args.directory).manifest
+    from ._format import FORMAT
+
+    m = json.loads((Path(args.directory) / "manifest.json").read_text())   # no tables needed: fast, no pandas
+    if m.get("format") != FORMAT:
+        raise ValueError(f"{args.directory}: format {m.get('format')!r}, expected {FORMAT!r}")
     if args.json:
         print(json.dumps({"licences": m["licences"], "sources": m["sources"]}, indent=1))
         return 0
@@ -135,6 +140,15 @@ def cmd_cache_dir(args) -> int:
     from .cache import Cache
 
     print(Cache(args.cache).root)
+    return 0
+
+
+def cmd_clear_index(args) -> int:
+    from .cache import Cache
+    from .index import clear
+
+    n = clear(Cache(args.cache), args.source)
+    print(f"removed {n} index file(s); the next build parses the cached files again")
     return 0
 
 
@@ -168,6 +182,8 @@ def parser() -> argparse.ArgumentParser:
     p.add_argument("--csv", action="store_true", help="also write nodes.csv and edges.csv")
     p.add_argument("--cache", help=cache_help)
     p.add_argument("--offline", action="store_true", help="use only cached files")
+    p.add_argument("--no-index", action="store_true",
+                   help="parse the cached files instead of reading the sources' indexes (slower; same network)")
     p.set_defaults(func=cmd_build)
 
     for name, func, text in (("show", cmd_show, "summarise a network"),
@@ -180,6 +196,11 @@ def parser() -> argparse.ArgumentParser:
     p.add_argument("directory")
     p.add_argument("--json", action="store_true")
     p.set_defaults(func=cmd_licences)
+
+    p = sub.add_parser("clear-index", help="remove the sources' indexes (rebuilt on the next build)")
+    p.add_argument("source", nargs="?", help="one source; default all")
+    p.add_argument("--cache", help="cache folder")
+    p.set_defaults(func=cmd_clear_index)
 
     p = sub.add_parser("cache-dir", help="print the cache folder")
     p.add_argument("--cache", help=cache_help)

@@ -29,7 +29,13 @@ def fetch(cache, **options) -> list[dict]:
 def read(cache, resolver=None, **options) -> pd.DataFrame:
     """The mapping table: uniprot, entry_name, gene, synonyms, sequence. An entry with several primary gene names
     keeps the first as ``gene`` and the others as synonyms."""
-    df = pd.read_csv(cache.path(NAME, FILE), sep="\t", dtype=str, compression="gzip")
+    from ..index import table
+
+    return table(cache, NAME, FILE, _parse)
+
+
+def _parse(path) -> pd.DataFrame:
+    df = pd.read_csv(path, sep="\t", dtype=str, compression="gzip")
     missing = set(COLUMNS) - set(df.columns)
     if missing:
         raise ValueError(f"uniprot: the cached table lacks the columns {sorted(missing)}")

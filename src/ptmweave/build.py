@@ -11,6 +11,7 @@ from pathlib import Path
 import pandas as pd
 
 from . import __version__, connectors
+from . import index as _index
 from .cache import Cache
 from .ids import Resolver, parse_id
 from .network import EDGE_COLUMNS, EVIDENCE, FORMAT, Network
@@ -115,12 +116,17 @@ def _ensure_cached(cache: Cache, name: str, mod, **options):
 
 # ---------- build ----------
 
+_RESOLVERS: dict[str, Resolver] = {}     # fingerprint of a mapping table -> its Resolver, for repeated builds
+
+
 def build(entities, sources: list[str] | None = None, *, min_evidence: str | None = None, expand: str | None = None,
           min_score: dict | None = None, expressed_in: str | None = None, expression_source: str = "proteomicsdb",
           mapping=None, cache: Cache | str | Path | None = None, offline: bool = False,
-          source_options: dict | None = None) -> Network:
+          source_options: dict | None = None, use_index: bool = True) -> Network:
     """Build a network on the entities of a table (a path to CSV/TSV or a DataFrame).
 
+    - ``use_index``: read sources from their index in the cache (built on first use; see ``ptmweave.index``);
+      False parses the cached files every time.
     - ``sources``: connector names; default: the edge sources whose status is "on". A source that is off is refused;
       a non-commercial one is used only when named, and the build warns.
     - ``min_evidence``: keep this evidence class and stronger (curated > high-throughput > predicted > co-evolution).
@@ -154,20 +160,28 @@ def build(entities, sources: list[str] | None = None, *, min_evidence: str | Non
     if mapping is None:
         mod = connectors.module("uniprot")
         _ensure_cached(cache, "uniprot", mod)
-        table = mod.read(cache)
+        rec = cache.record("uniprot", mod.FILE) or {}
+        fingerprint = f"uniprot:{rec['sha256']}" if rec.get("sha256") else None
+        resolver = _RESOLVERS.get(fingerprint) if fingerprint else None
+        if resolver is None:
+            table = mod.read(cache)
+            fingerprint = fingerprint or _index.mapping_fingerprint(table)
         manifest_sources["uniprot"] = mod.meta(cache)
     else:
         table = mapping if isinstance(mapping, pd.DataFrame) else pd.read_csv(mapping, sep=None, engine="python", dtype=str)
         sha = hashlib.sha256((table.to_csv(index=False) if isinstance(mapping, pd.DataFrame) else Path(mapping).read_bytes().decode()).encode()).hexdigest()
         notes.append(f"identifier mapping from a user table (sha256 {sha})")
-    resolver = Resolver.from_table(table)
+        fingerprint = f"table:{sha}"
+        resolver = _RESOLVERS.get(fingerprint)
+    if resolver is None:
+        resolver = Resolver.from_table(table)
+        _RESOLVERS[fingerprint] = resolver
+        while len(_RESOLVERS) > 2:                   # keep the last two mapping tables in memory
+            _RESOLVERS.pop(next(iter(_RESOLVERS)))
 
     df, input_record = _read_entities(entities)
     proteins, sites, unmapped = resolve_entities(df, resolver)
     covered = proteins | {parse_id(s)["uniprot"] for s in sites}
-
-    def inside(node_id: str) -> bool:
-        return node_id in sites if "-" in node_id else node_id in covered
 
     # edges
     frames, labels = [], {}
@@ -175,8 +189,15 @@ def build(entities, sources: list[str] | None = None, *, min_evidence: str | Non
         mod = connectors.module(n)
         opts = source_options.get(n, {})
         _ensure_cached(cache, n, mod, **opts)
-        e = mod.read(cache, resolver, sites=sorted(sites), proteins=sorted(covered), **opts)
+        targets = sites | covered
+        if use_index and getattr(mod, "INDEXABLE", False):
+            e, ix = _index.read(cache, n, mod, resolver, fingerprint, opts, targets=targets)
+        else:
+            e, ix = mod.read(cache, resolver, sites=sorted(sites), proteins=sorted(covered), **opts), None
+        e = e[e["target_id"].isin(targets)]          # every edge the build can use ends at an entity
         meta = mod.meta(cache, **opts)
+        if ix:
+            meta["index"] = {k: ix[k] for k in ("key", "built", "rows", "used") if k in ix}
         flags = e.attrs.get("licence_flags", {})
         meta["non_commercial"] = flags.get("non_commercial", meta["non_commercial"])
         meta["no_redistribution"] = flags.get("no_redistribution", meta["redistribution"] in ("no", "unknown"))
@@ -206,8 +227,9 @@ def build(entities, sources: list[str] | None = None, *, min_evidence: str | Non
         mine = edges["source_db"] == n
         edges = edges[~mine | (pd.to_numeric(edges["score"], errors="coerce") >= threshold)]
 
-    src_in = edges["source_id"].map(inside)
-    tgt_in = edges["target_id"].map(inside)
+    entity_ids = sites | covered
+    src_in = edges["source_id"].isin(entity_ids)
+    tgt_in = edges["target_id"].isin(entity_ids)
     core = edges[src_in & tgt_in]
     added = edges.iloc[0:0]
     expression_no_data = []

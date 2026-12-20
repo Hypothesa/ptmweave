@@ -8,9 +8,9 @@ from pathlib import Path
 
 import pandas as pd
 
+from ._format import FORMAT
 from .ids import parse_id
 
-FORMAT = "ptmweave-network/1"
 NODE_COLUMNS = ["id", "kind", "uniprot", "gene", "residue", "position", "ptm", "in_input"]
 EDGE_COLUMNS = ["source_id", "target_id", "edge_type", "sign", "score", "evidence_class", "source_db", "db_version",
                 "reference", "licence"]

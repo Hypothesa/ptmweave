@@ -22,6 +22,7 @@ import pandas as pd
 from . import info, source_meta
 
 NAME = "omnipath"
+INDEXABLE = True      # read() ignores sites and proteins: its table does not depend on the entities
 BASE = "https://omnipathdb.org"
 URLS = {"about": f"{BASE}/about", "resources": f"{BASE}/resources", "enzsub": f"{BASE}/enzsub",
         "collectri": f"{BASE}/interactions", "omnipath": f"{BASE}/interactions"}
@@ -146,7 +147,7 @@ def _proteins(resolver, value, role, complexes: str = "members") -> tuple[list[t
 
 
 def _table(cache, key) -> pd.DataFrame:
-    return pd.read_csv(cache.path(NAME, FILES[key]), sep="\t", dtype=str, keep_default_na=False)
+    return pd.read_csv(cache.path(NAME, FILES[key]), sep="\t", dtype=object, keep_default_na=False)  # object: fast row iteration
 
 
 def read(cache, resolver, sites=None, proteins=None, licence: str = "commercial", datasets=None,
