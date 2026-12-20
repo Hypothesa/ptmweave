@@ -1,0 +1,8 @@
+gene,uniprot,residue,position,ptm
+SUBB,,S,8,phospho
+KINA,,S,15,phosphorylation
+,Q9ZZA1,,,
+NOPE1,,,,
+SUBB,,T,8,phospho
+SB2,,,,
+SUBB,,S,19,

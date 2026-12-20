@@ -1,0 +1,139 @@
+# The sources ptmweave knows, their status and their terms, as read on the date given.
+#
+# status: "on"      used by default;
+#         "opt-in"  used only when named (non-commercial or otherwise restricted terms); every build that uses it says so;
+#         "off"     not used: terms not found or not confirmed, or no usable access. The reason says which.
+# non_commercial: the terms forbid commercial use (for OmniPath: decided per original resource, see the omnipath notes).
+# redistribution: "yes", "no", "share-alike" (allowed under the same terms), "per-resource" or "unknown".
+# kind: what the connector gives: "edges", "sites", "expression" or "mapping" (identifier mapping).
+#
+# Recording a licence here is not legal advice. Re-read the terms before relying on them.
+
+[omnipath]
+status = "on"
+kind = "edges"
+title = "OmniPath"
+homepage = "https://omnipathdb.org/"
+licence = "per original resource (OmniPath redistributes data under each resource's own licence)"
+licence_url = "https://omnipathdb.org/info"
+checked = "2026-12-20"
+non_commercial = false
+redistribution = "per-resource"
+notes = """\
+The OmniPath FAQ (https://omnipathdb.org/) says: "The data redistributed by the OmniPath web service doesn't have a \
+license, each original resource carries over its license." The licence of every resource is machine-readable at \
+https://omnipathdb.org/resources?format=json (field license.purpose: commercial, academic, non_profit, composite). \
+On 2026-12-20 the web service's `license` query parameter did not filter rows (the same rows came back for academic, \
+commercial and ignore), so ptmweave filters each row itself by its `sources` against that table. Default: keep only \
+the evidence from resources whose purpose is "commercial"; licence="academic" (opt-in, non-commercial) keeps all. \
+The omnipath Python client (MIT) is not needed: ptmweave reads the web service with requests."""
+citation = "Türei D et al. (2021) Integrated intra- and intercellular signaling knowledge for multicellular omics analysis. Mol Syst Biol 17:e9923. doi:10.15252/msb.20209923"
+
+[dbptm]
+status = "off"
+kind = "sites"
+title = "dbPTM"
+homepage = "https://biomics.lab.nycu.edu.tw/dbPTM/"
+licence = "not stated"
+licence_url = "https://biomics.lab.nycu.edu.tw/dbPTM/download.php"
+checked = "2026-12-20"
+non_commercial = false
+redistribution = "unknown"
+reason = """\
+No licence or terms of use for the data were found on the home, download, kinase, tutorial, statistics or portal \
+pages, nor in the dbPTM 2025 paper (Nucleic Acids Res 53:D377, doi:10.1093/nar/gkae1005), which says only that the \
+sites are "freely accessed" and "could be downloaded in text format". dbPTM aggregates resources with non-commercial \
+terms (its own portal lists HPRD with "COMMERCIAL ENTITIES MAY NOT USE THIS SITE WITHOUT PRIOR LICENSING \
+AUTHORIZATION"; PhosphoSitePlus is non-commercial). dbPTM offers PTM sites for download but no regulator-site pairs. \
+Disabled until the maintainers confirm the terms."""
+citation = "Chung CR et al. (2025) dbPTM 2025 update: comprehensive integration of PTMs and proteomic data for advanced insights into cancer research. Nucleic Acids Res 53:D377-D386. doi:10.1093/nar/gkae1005"
+
+[ptmcode]
+status = "opt-in"
+kind = "edges"
+title = "PTMcode 2"
+homepage = "https://ptmcode.embl.de/"
+licence = "CC BY-NC-SA 3.0"
+licence_url = "https://ptmcode.embl.de/data.cgi"
+checked = "2026-12-20"
+non_commercial = true
+redistribution = "share-alike"
+notes = """\
+The download page says: "This data is available under a Creative Commons Attribution-Noncommercial-Share Alike 3.0 \
+License. For commercial use, please contact biobyte solutions GmbH." Files dated 17 Sep 2014 ("PTMcode v2")."""
+citation = "Minguez P et al. (2015) PTMcode v2: a resource for functional associations of post-translational modifications within and between proteins. Nucleic Acids Res 43:D494-502. doi:10.1093/nar/gku1081"
+
+[kinase_library]
+status = "opt-in"
+kind = "edges"
+title = "Kinase Library"
+homepage = "https://github.com/TheKinaseLibrary/kinase-library"
+licence = "CC BY-NC-SA 3.0"
+licence_url = "https://pypi.org/project/kinase-library/"
+checked = "2026-12-20"
+non_commercial = true
+redistribution = "share-alike"
+notes = """\
+The kinase-library package (version 1.8.0 on 2026-09-03) is licensed "Creative Commons \
+Attribution-NonCommercial-ShareAlike 3.0 Unported" (PyPI metadata and its LICENSE file). Its matrices ship inside \
+the package. It requires Python >=3.10,<3.14, so the extra installs only there. Commercial terms on \
+kinase-library.phosphosite.org could not be read (login page)."""
+citation = "Johnson JL et al. (2023) An atlas of substrate specificities for the human serine/threonine kinome. Nature 613:759-766. doi:10.1038/s41586-022-05575-3; Yaron-Barir TM et al. (2024) The intrinsic substrate specificity of the human tyrosine kinome. Nature 629:1174-1181. doi:10.1038/s41586-024-07407-y"
+
+[kinet]
+status = "off"
+kind = "edges"
+title = "KiNet"
+homepage = "https://kinet.kinametrix.com/"
+licence = "not stated"
+licence_url = "https://github.com/GauravPandeyLab/KiNet"
+checked = "2026-12-20"
+non_commercial = false
+redistribution = "unknown"
+reason = """\
+No data licence or terms of use were found: not in the paper (Sekar et al. 2024, npj Syst Biol Appl 10:113, \
+doi:10.1038/s41540-024-00442-5; the article is CC BY-NC-ND 4.0, which covers the article only), not in the site's \
+About and FAQ sources, and the GitHub repository has no licence. Its data are interactions from PhosphoSitePlus, \
+iPTMnet and EPSD (October 2023), and PhosphoSitePlus has non-commercial terms. A full table is offered as a button in \
+the web portal; there is no documented file URL or API, and ptmweave does not scrape. An older snapshot (KinAce v1, \
+2023-11-28) is on Zenodo under CC BY 4.0 (doi:10.5281/zenodo.10212985), but it carries the same upstream terms. \
+Disabled until the maintainers confirm the terms and a stable download."""
+citation = "Sekar G et al. (2024) A web portal for exploring kinase-substrate interactions. npj Syst Biol Appl 10:113. doi:10.1038/s41540-024-00442-5"
+
+[proteomicsdb]
+status = "opt-in"
+kind = "expression"
+title = "ProteomicsDB"
+homepage = "https://www.proteomicsdb.org/"
+licence = "CC BY 2.5 (data); service terms: use for research purposes"
+licence_url = "https://www.proteomicsdb.org/disclaimer"
+checked = "2026-12-20"
+non_commercial = true
+redistribution = "yes"
+notes = """\
+Terms of use (text served from https://www.proteomicsdb.org/proteomicsdb/js/tumDisclaimer.fragment.xml), section 6: \
+"All proteomics data made available to You through the Service (other than Your Contributions) are licensed under \
+the terms of the Creative Commons Attribution License, Version 2.5". Section 3 grants "a limited, personal license to \
+access and use the Service for research purposes" and forbids APIs "other than those made available by TUM". The \
+terms do not say whether commercial research counts, so ptmweave treats the source as non-commercial and opt-in. \
+Used only to filter regulators by expression (public API 1.1, proteinexpression.xsodata, which needs no \
+registration per https://www.proteomicsdb.org/api); no expression value is written into a network. decryptM data \
+are not used: no documented API or bulk download was found (only internal endpoints of the web app)."""
+citation = "Lautenbacher L et al. (2022) ProteomicsDB: toward a FAIR open-source resource for life-science research. Nucleic Acids Res 50:D1541-D1552. doi:10.1093/nar/gkab1026"
+
+[uniprot]
+status = "on"
+kind = "mapping"
+title = "UniProt"
+homepage = "https://www.uniprot.org/"
+licence = "CC BY 4.0"
+licence_url = "https://www.uniprot.org/help/license"
+checked = "2026-12-20"
+non_commercial = false
+redistribution = "yes"
+notes = """\
+"We have chosen to apply the Creative Commons Attribution 4.0 International (CC BY 4.0) License to all copyrightable \
+parts of our databases." Used only to map gene symbols, entry names and isoforms to accessions and to check site \
+residues against the canonical sequence: human reviewed entries (Swiss-Prot) from the REST API. The release is read \
+from the X-UniProt-Release response header."""
+citation = "The UniProt Consortium (2025) UniProt: the Universal Protein Knowledgebase in 2025. Nucleic Acids Res 53:D609-D617. doi:10.1093/nar/gkae1010"

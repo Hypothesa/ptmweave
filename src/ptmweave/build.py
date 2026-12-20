@@ -1,0 +1,271 @@
+"""Build a network from a user's entities: resolve them, take the subgraph of each source on them, optionally add
+regulators one step upstream, filter, and write the manifest."""
+from __future__ import annotations
+
+import datetime as dt
+import hashlib
+import warnings
+from pathlib import Path
+
+import pandas as pd
+
+from . import __version__, connectors
+from .cache import Cache
+from .ids import Resolver, parse_id
+from .network import EDGE_COLUMNS, EVIDENCE, FORMAT, Network
+
+UPSTREAM_TYPES = ("enzyme->site", "tf->gene")       # the directed edge types that `expand="upstream:1"` follows
+
+
+class NonCommercialWarning(UserWarning):
+    """A source with non-commercial terms is in the network."""
+
+
+# ---------- entities ----------
+
+def _read_entities(entities) -> tuple[pd.DataFrame, dict]:
+    if isinstance(entities, pd.DataFrame):
+        df = entities.copy()
+        raw = df.to_csv(index=False).encode()
+        name = None
+    else:
+        path = Path(entities)
+        raw = path.read_bytes()
+        sep = "\t" if path.suffix.lower() in (".tsv", ".tab", ".txt") else ","
+        df = pd.read_csv(path, sep=sep, dtype=str)
+        name = path.name
+    df.columns = [str(c).strip().lower() for c in df.columns]
+    return df, {"file": name, "sha256": hashlib.sha256(raw).hexdigest(), "rows": len(df)}
+
+
+def _cell(row, col):
+    v = row.get(col)
+    if v is None or (isinstance(v, float) and pd.isna(v)) or (isinstance(v, str) and not v.strip()):
+        return None
+    return str(v).strip()
+
+
+def resolve_entities(df: pd.DataFrame, resolver: Resolver) -> tuple[set, set, list[dict]]:
+    """(protein ids, site ids, unmapped). Columns: ``uniprot`` or ``gene`` (or ``protein``); for a site ``residue``,
+    ``position`` and ``ptm``, or ``site`` such as ``S15`` with ``ptm``."""
+    if not {"uniprot", "gene", "protein"} & set(df.columns):
+        raise ValueError("the entity table needs a column uniprot, gene or protein")
+    proteins, sites, unmapped = set(), set(), []
+    for row in df.to_dict("records"):
+        name = _cell(row, "uniprot") or _cell(row, "protein") or _cell(row, "gene")
+        residue, position, ptm = _cell(row, "residue"), _cell(row, "position"), _cell(row, "ptm")
+        site_text = _cell(row, "site")
+        if site_text and not residue:
+            import re
+            m = re.fullmatch(r"([A-Za-z])(\d+)", site_text)
+            residue, position = (m[1].upper(), m[2]) if m else (site_text, None)
+        is_site = bool(residue or position)
+        label = " ".join(x for x in (name or "(no protein)", f"{residue or ''}{position or ''}" if is_site else "", ptm if is_site else "") if x)
+        if is_site:
+            if ptm is None:
+                unmapped.append({"entity": label, "reason": "site without a ptm value"})
+                continue
+            sid, why = resolver.site(name, residue, position, ptm)
+            if sid is None:
+                unmapped.append({"entity": label, "reason": why})
+            else:
+                sites.add(sid)
+        else:
+            acc, why = resolver.protein(name)
+            if acc is None:
+                unmapped.append({"entity": label, "reason": why})
+            else:
+                proteins.add(acc)
+    seen, unique = set(), []
+    for u in unmapped:
+        key = (u["entity"], u["reason"])
+        if key not in seen:
+            seen.add(key)
+            unique.append(u)
+    return proteins, sites, unique
+
+
+# ---------- options ----------
+
+def _parse_expand(expand) -> int:
+    if expand in (None, "", "none", False):
+        return 0
+    if isinstance(expand, str) and expand.startswith("upstream:"):
+        steps = expand.split(":", 1)[1]
+        if steps == "1":
+            return 1
+    raise ValueError(f"expand={expand!r}: v0.1 supports only None and 'upstream:1'")
+
+
+def _evidence_allowed(min_evidence) -> list[str]:
+    if min_evidence is None:
+        return list(EVIDENCE)
+    if min_evidence not in EVIDENCE:
+        raise ValueError(f"min_evidence={min_evidence!r}: one of {', '.join(EVIDENCE)}")
+    return list(EVIDENCE[: EVIDENCE.index(min_evidence) + 1])
+
+
+def _ensure_cached(cache: Cache, name: str, mod, **options):
+    if not cache.records(name):
+        if cache.offline:
+            from .cache import OfflineError
+            raise OfflineError(f"{name}: nothing cached and offline; run `ptmweave fetch {name}`")
+        mod.fetch(cache, **options)
+
+
+# ---------- build ----------
+
+def build(entities, sources: list[str] | None = None, *, min_evidence: str | None = None, expand: str | None = None,
+          min_score: dict | None = None, expressed_in: str | None = None, expression_source: str = "proteomicsdb",
+          mapping=None, cache: Cache | str | Path | None = None, offline: bool = False,
+          source_options: dict | None = None) -> Network:
+    """Build a network on the entities of a table (a path to CSV/TSV or a DataFrame).
+
+    - ``sources``: connector names; default: the edge sources whose status is "on". A source that is off is refused;
+      a non-commercial one is used only when named, and the build warns.
+    - ``min_evidence``: keep this evidence class and stronger (curated > high-throughput > predicted > co-evolution).
+    - ``min_score``: ``{source: threshold}`` on each source's own score; an edge of that source without a score is
+      dropped.
+    - ``expand="upstream:1"``: also add regulators one step upstream of the entities (``enzyme->site`` and
+      ``tf->gene`` edges whose target is in the input).
+    - ``expressed_in``: keep an added regulator only if ``expression_source`` (ProteomicsDB) reports it in this tissue
+      or cell line (its name or BTO id). The input entities are always kept.
+    - ``mapping``: the identifier mapping table (path or DataFrame); default: the cached UniProt table.
+    - ``source_options``: ``{source: {option: value}}`` passed to the connector (e.g. OmniPath's ``licence``).
+    """
+    cache = cache if isinstance(cache, Cache) else Cache(cache, offline=offline)
+    source_options = source_options or {}
+    names = list(sources) if sources is not None else connectors.default_sources()
+    steps = _parse_expand(expand)
+    allowed = _evidence_allowed(min_evidence)
+    min_score = dict(min_score or {})
+    unknown = set(min_score) - set(names)
+    if unknown:
+        raise ValueError(f"min_score names sources not in the build: {sorted(unknown)}")
+    for n in names:
+        connectors.require_enabled(n)
+        if connectors.info(n)["kind"] != "edges":
+            raise ValueError(f"{n} gives {connectors.info(n)['kind']}, not edges; it cannot be a network source")
+
+    manifest_sources, notes = {}, []
+
+    # identifier mapping
+    if mapping is None:
+        mod = connectors.module("uniprot")
+        _ensure_cached(cache, "uniprot", mod)
+        table = mod.read(cache)
+        manifest_sources["uniprot"] = mod.meta(cache)
+    else:
+        table = mapping if isinstance(mapping, pd.DataFrame) else pd.read_csv(mapping, sep=None, engine="python", dtype=str)
+        sha = hashlib.sha256((table.to_csv(index=False) if isinstance(mapping, pd.DataFrame) else Path(mapping).read_bytes().decode()).encode()).hexdigest()
+        notes.append(f"identifier mapping from a user table (sha256 {sha})")
+    resolver = Resolver.from_table(table)
+
+    df, input_record = _read_entities(entities)
+    proteins, sites, unmapped = resolve_entities(df, resolver)
+    covered = proteins | {parse_id(s)["uniprot"] for s in sites}
+
+    def inside(node_id: str) -> bool:
+        return node_id in sites if "-" in node_id else node_id in covered
+
+    # edges
+    frames, labels = [], {}
+    for n in names:
+        mod = connectors.module(n)
+        opts = source_options.get(n, {})
+        _ensure_cached(cache, n, mod, **opts)
+        e = mod.read(cache, resolver, sites=sorted(sites), proteins=sorted(covered), **opts)
+        meta = mod.meta(cache, **opts)
+        flags = e.attrs.get("licence_flags", {})
+        meta["non_commercial"] = flags.get("non_commercial", meta["non_commercial"])
+        meta["no_redistribution"] = flags.get("no_redistribution", meta["redistribution"] in ("no", "unknown"))
+        if opts:
+            meta["options"] = opts
+        if e.attrs.get("dropped"):
+            meta["rows_not_used"] = e.attrs["dropped"]
+        manifest_sources[n] = meta
+        if meta["non_commercial"]:
+            msg = f"{meta['title']} is in this network: {meta['licence']}; its data may not be used commercially"
+            notes.append(msg)
+            warnings.warn(msg, NonCommercialWarning, stacklevel=2)
+        for side in ("source", "target"):
+            col = f"{side}_gene"
+            if col in e:
+                labels.update({i: g for i, g in zip(e[f"{side}_id"], e[col]) if isinstance(g, str) and g})
+        frames.append(e.reindex(columns=EDGE_COLUMNS))
+    edges = pd.concat(frames, ignore_index=True) if frames else pd.DataFrame(columns=EDGE_COLUMNS)
+
+    # filters
+    edges = edges[edges["evidence_class"].isin(allowed)]
+    for n, threshold in min_score.items():
+        mine = edges["source_db"] == n
+        edges = edges[~mine | (pd.to_numeric(edges["score"], errors="coerce") >= threshold)]
+
+    src_in = edges["source_id"].map(inside)
+    tgt_in = edges["target_id"].map(inside)
+    core = edges[src_in & tgt_in]
+    added = edges.iloc[0:0]
+    if steps:
+        added = edges[~src_in & tgt_in & edges["edge_type"].isin(UPSTREAM_TYPES)]
+        if expressed_in is not None:
+            regulators = sorted({parse_id(s)["uniprot"] for s in added["source_id"]})
+            expressed, meta = _expressed(cache, resolver, expression_source, regulators, expressed_in)
+            manifest_sources[expression_source] = meta
+            if meta["non_commercial"]:
+                msg = f"{meta['title']} was used to filter by expression: {meta['licence']}"
+                notes.append(msg)
+                warnings.warn(msg, NonCommercialWarning, stacklevel=2)
+            added = added[added["source_id"].map(lambda s: parse_id(s)["uniprot"] in expressed)]
+    elif expressed_in is not None:
+        raise ValueError("expressed_in filters the regulators added by expand; it needs expand='upstream:1'")
+    edges = pd.concat([core, added], ignore_index=True).drop_duplicates(
+        subset=["source_id", "target_id", "edge_type", "source_db"])
+
+    # nodes
+    input_ids = proteins | sites
+    ids = input_ids | set(edges["source_id"]) | set(edges["target_id"])
+    rows = []
+    for i in sorted(ids):
+        p = parse_id(i)
+        rows.append({"id": i, **p, "gene": resolver.gene_of.get(p["uniprot"]) or labels.get(i) or labels.get(p["uniprot"]),
+                     "in_input": i in input_ids})
+    nodes = pd.DataFrame(rows, columns=["id", "kind", "uniprot", "gene", "residue", "position", "ptm", "in_input"])
+
+    filters = {"sources": names, "min_evidence": min_evidence, "evidence_classes_kept": allowed, "min_score": min_score,
+               "expand": expand, "expressed_in": expressed_in}
+    if expressed_in is not None:
+        filters["expression_source"] = expression_source
+    manifest = {
+        "format": FORMAT, "ptmweave_version": __version__,
+        "created": dt.datetime.now(dt.UTC).replace(microsecond=0).isoformat(),
+        "input": input_record, "sources": manifest_sources, "filters": filters, "unmapped": unmapped,
+        "licences": licence_summary(edges, manifest_sources, notes), "counts": {},
+    }
+    return Network(nodes, edges, manifest)
+
+
+def _expressed(cache, resolver, name, proteins, where) -> tuple[set, dict]:
+    connectors.require_enabled(name)
+    mod = connectors.module(name)
+    if not cache.offline:
+        mod.fetch(cache, proteins=proteins)
+    table = mod.read(cache, resolver, proteins=proteins)
+    want = str(where).strip().lower()
+    hit = table[(table["tissue"].str.lower() == want) | (table["tissue_id"].str.lower() == want)]
+    return set(hit.loc[hit["expressed"], "uniprot"]), mod.meta(cache)
+
+
+def licence_summary(edges: pd.DataFrame, sources: dict, notes: list[str]) -> dict:
+    """Which licences the network contains, and whether any is non-commercial or forbids redistribution."""
+    names = set()
+    for text in edges["licence"].dropna().unique():
+        names.update(x.strip() for x in str(text).split(";") if x.strip())
+    for n, meta in sources.items():
+        if connectors.info(n)["kind"] != "edges":
+            names.add(f"{meta['title']}: {meta['licence']} (used for {connectors.info(n)['kind']}; no rows in the network)")
+    nc = any(m["non_commercial"] for m in sources.values())
+    nr = any(m.get("no_redistribution", m["redistribution"] in ("no", "unknown")) for m in sources.values())
+    return {"licences": sorted(names), "non_commercial": nc, "no_redistribution": nr,
+            "notes": [*notes, ("Licences as recorded by ptmweave from each source's terms on the date in sources.toml; "
+                               "check them before use or redistribution. Not legal advice.")]}
+
