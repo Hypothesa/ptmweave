@@ -7,6 +7,14 @@ authors:
   - family-names: "Mishra"
     given-names: "Abhinav"
     orcid: "https://orcid.org/0009-0005-3179-7408"
+doi: 10.5281/zenodo.25448467
+identifiers:
+  - type: doi
+    value: 10.5281/zenodo.25448467
+    description: "Concept DOI: all versions of ptmweave, resolves to the latest (Zenodo)"
+  - type: doi
+    value: 10.5281/zenodo.25448468
+    description: "ptmweave 0.1.0 (Zenodo)"
 repository-code: "https://github.com/bibymaths/ptmweave"
 license: BSD-3-Clause
 version: 0.1.0

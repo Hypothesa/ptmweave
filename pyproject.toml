@@ -37,6 +37,7 @@ Homepage = "https://github.com/bibymaths/ptmweave"
 Documentation = "https://bibymaths.github.io/ptmweave/"
 Changelog = "https://github.com/bibymaths/ptmweave/blob/main/CHANGELOG.md"
 Issues = "https://github.com/bibymaths/ptmweave/issues"
+DOI = "https://doi.org/10.5281/zenodo.25448467"
 
 [project.optional-dependencies]
 plot = ["matplotlib>=3.8"]
