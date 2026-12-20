@@ -55,7 +55,7 @@ ptmweave = "ptmweave.cli:main"
 packages = ["src/ptmweave"]
 
 [tool.hatch.build.targets.sdist]
-exclude = ["/.github", "/docs", "/tools", "/release-notes"]
+exclude = ["/.github", "/docs", "/tools", "/release-notes", "/tests", "/bench", "/site"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
