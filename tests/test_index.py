@@ -3,7 +3,7 @@ import pandas as pd
 import pytest
 
 from ptmweave import index
-from ptmweave.build import build
+from ptmweave.build import NonCommercialWarning, build
 from ptmweave.cache import Cache
 from ptmweave.connectors import omnipath, uniprot
 from ptmweave.ids import Resolver
@@ -62,7 +62,8 @@ def test_key_changes_with_options_mapping_and_files(cache):
 
 def test_option_sets_get_their_own_index_and_clear(cache):
     _build(cache)
-    nc = _build(cache, source_options={"omnipath": {"licence": "academic"}})
+    with pytest.warns(NonCommercialWarning):
+        nc = _build(cache, source_options={"omnipath": {"licence": "academic"}})
     assert nc.manifest["sources"]["omnipath"]["index"]["used"] == "built"
     assert len(list((cache.folder("omnipath") / index.FOLDER).glob("*.parquet"))) == 2
     assert index.clear(cache, "omnipath") == 2

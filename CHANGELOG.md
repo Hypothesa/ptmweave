@@ -2,3 +2,20 @@
 All notable changes are listed here, newest first.
 
 ## [Unreleased]
+
+## [0.1.0] - 2026-12-20
+First release.
+
+### Added
+- Network format v1 (`ptmweave-network/1`): nodes and edges as parquet (or CSV) and a manifest with provenance,
+  filters, unmapped entities and a licence summary; JSON Schema `schema/network-v1.schema.json`; `ptmweave check`.
+- Identifier resolution to UniProt accessions and site ids `UNIPROT-RESIDUE-POSITION-PTM`, from gene symbols, entry
+  names, synonyms and isoforms; residues checked against the canonical sequence; unmapped entities reported.
+- `build`: the subgraph on your entities, `expand="upstream:1"`, filters by evidence class, per-source score and
+  expression (ProteomicsDB).
+- Connectors: OmniPath (on; filtered per original resource's licence; complexes expanded into members), UniProt (on,
+  mapping), PTMcode 2, Kinase Library and ProteomicsDB (opt-in, non-commercial terms), dbPTM and KiNet (off: no data
+  licence found).
+- `Network`: `summary`, `filter`, `plot`, `to_networkx`, `to_cytoscape`, `write`; `read`.
+- CLI: `sources`, `fetch`, `build`, `show`, `check`, `licences`, `clear-index`, `cache-dir`.
+- A per-source index in the cache: after the first build, builds read only the rows they need.
