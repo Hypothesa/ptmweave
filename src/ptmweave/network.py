@@ -1,0 +1,243 @@
+"""The ``Network`` object and network format v1 (a directory with nodes.parquet, edges.parquet, manifest.json)."""
+from __future__ import annotations
+
+import copy
+import json
+from importlib import resources
+from pathlib import Path
+
+import pandas as pd
+
+from .ids import parse_id
+
+FORMAT = "ptmweave-network/1"
+NODE_COLUMNS = ["id", "kind", "uniprot", "gene", "residue", "position", "ptm", "in_input"]
+EDGE_COLUMNS = ["source_id", "target_id", "edge_type", "sign", "score", "evidence_class", "source_db", "db_version",
+                "reference", "licence"]
+EDGE_TYPES = ("enzyme->site", "tf->gene", "ptm<->ptm", "protein-protein")
+EVIDENCE = ("curated", "high-throughput", "predicted", "co-evolution")     # strongest first
+
+
+class FormatError(ValueError):
+    """A directory is not a valid network of format v1."""
+
+
+def schema() -> dict:
+    return json.loads(resources.files("ptmweave").joinpath("schema/network-v1.schema.json").read_text())
+
+
+def _typed_nodes(nodes: pd.DataFrame) -> pd.DataFrame:
+    nodes = nodes.reindex(columns=NODE_COLUMNS)
+    out = pd.DataFrame({
+        "id": nodes["id"].astype(str), "kind": nodes["kind"].astype(str), "uniprot": nodes["uniprot"].astype(str),
+        "gene": nodes["gene"].astype("string"), "residue": nodes["residue"].astype("string"),
+        "position": pd.array(nodes["position"], dtype="Int64"), "ptm": nodes["ptm"].astype("string"),
+        "in_input": nodes["in_input"].fillna(False).astype(bool)})
+    return out.sort_values(["kind", "id"], kind="stable").reset_index(drop=True)
+
+
+def _typed_edges(edges: pd.DataFrame) -> pd.DataFrame:
+    edges = edges.reindex(columns=EDGE_COLUMNS)
+    out = pd.DataFrame({
+        "source_id": edges["source_id"].astype(str), "target_id": edges["target_id"].astype(str),
+        "edge_type": edges["edge_type"].astype(str), "sign": edges["sign"].fillna(0).astype("int8"),
+        "score": pd.to_numeric(edges["score"], errors="coerce").astype("float64"),
+        "evidence_class": edges["evidence_class"].astype(str), "source_db": edges["source_db"].astype(str),
+        "db_version": edges["db_version"].astype("string"), "reference": edges["reference"].astype("string"),
+        "licence": edges["licence"].astype(str)})
+    return out.sort_values(["edge_type", "source_db", "source_id", "target_id"], kind="stable").reset_index(drop=True)
+
+
+def _records(df: pd.DataFrame) -> list[dict]:
+    obj = df.astype(object).where(df.notna(), None)
+    rows = obj.to_dict("records")
+    for r in rows:
+        for k, v in r.items():
+            if hasattr(v, "item"):          # numpy scalar -> python
+                r[k] = v.item()
+    return rows
+
+
+class Network:
+    """A PTM / regulatory network: ``nodes`` and ``edges`` tables (format v1 columns) and its ``manifest``."""
+
+    def __init__(self, nodes: pd.DataFrame, edges: pd.DataFrame, manifest: dict):
+        self.nodes = _typed_nodes(nodes)
+        self.edges = _typed_edges(edges)
+        self.manifest = manifest
+        self.manifest.setdefault("counts", {})
+        self.manifest["counts"].update(nodes=len(self.nodes), edges=len(self.edges))
+
+    def __repr__(self) -> str:
+        return f"<ptmweave.Network: {len(self.nodes)} nodes, {len(self.edges)} edges, {', '.join(self.manifest.get('sources', {})) or 'no sources'}>"
+
+    # --- views ---
+    def summary(self, print_it: bool = True) -> str:
+        """Counts per edge type and per source, unmapped entities and licences, as text (printed unless told not to)."""
+        lines = [repr(self)]
+        kinds = self.nodes["kind"].value_counts()
+        lines.append(f"nodes: {kinds.get('protein', 0)} proteins, {kinds.get('site', 0)} sites "
+                     f"({int(self.nodes['in_input'].sum())} from the input)")
+        if len(self.edges):
+            lines.append("edges by type and source:")
+            counts = self.edges.groupby(["edge_type", "source_db"]).size()
+            lines += [f"  {t:<16} {s:<16} {n}" for (t, s), n in counts.items()]
+        else:
+            lines.append("edges: none")
+        unmapped = self.manifest.get("unmapped", [])
+        lines.append(f"unmapped input entities: {len(unmapped)}")
+        lines += [f"  {u['entity']}: {u['reason']}" for u in unmapped[:20]]
+        if len(unmapped) > 20:
+            lines.append(f"  ... and {len(unmapped) - 20} more (manifest.json)")
+        lic = self.manifest.get("licences", {})
+        lines.append("licences: " + ("; ".join(lic.get("licences", [])) or "none"))
+        if lic.get("non_commercial"):
+            lines.append("  NON-COMMERCIAL: some data in this network may not be used commercially")
+        if lic.get("no_redistribution"):
+            lines.append("  NO-REDISTRIBUTION: some data may not be redistributed, or their terms are unknown")
+        lines += [f"  note: {n}" for n in lic.get("notes", [])]
+        text = "\n".join(lines)
+        if print_it:
+            print(text)
+        return text
+
+    def filter(self, edge_type: str | list[str] | None = None, min_score: float | None = None,
+               source_db: str | list[str] | None = None, evidence_class: str | list[str] | None = None,
+               drop_isolated: bool = False) -> Network:
+        """A new network with only the edges that match. Nodes are kept unless ``drop_isolated``; then nodes with
+        no edge left are dropped, except entities of the input."""
+        e = self.edges
+        as_list = lambda v: [v] if isinstance(v, str) else list(v)
+        if edge_type is not None:
+            e = e[e["edge_type"].isin(as_list(edge_type))]
+        if source_db is not None:
+            e = e[e["source_db"].isin(as_list(source_db))]
+        if evidence_class is not None:
+            e = e[e["evidence_class"].isin(as_list(evidence_class))]
+        if min_score is not None:
+            e = e[e["score"] >= min_score]
+        n = self.nodes
+        if drop_isolated:
+            used = set(e["source_id"]) | set(e["target_id"])
+            n = n[n["id"].isin(used) | n["in_input"]]
+        m = copy.deepcopy(self.manifest)
+        applied = {"edge_type": edge_type, "min_score": min_score, "source_db": source_db,
+                   "evidence_class": evidence_class, "drop_isolated": drop_isolated}
+        m.setdefault("filters", {}).setdefault("after_build", []).append(
+            {k: v for k, v in applied.items() if v not in (None, False)})
+        return Network(n, e, m)
+
+    # --- exports ---
+    def to_networkx(self):
+        """A ``networkx.MultiDiGraph``: node and edge attributes are the table columns. ``ptm<->ptm`` and
+        ``protein-protein`` edges are added once, in the direction stored."""
+        import networkx as nx
+
+        g = nx.MultiDiGraph(format=FORMAT)
+        for row in _records(self.nodes):
+            g.add_node(row.pop("id"), **row)
+        for row in _records(self.edges):
+            g.add_edge(row.pop("source_id"), row.pop("target_id"), **row)
+        return g
+
+    def to_cytoscape(self, path: str | Path | None = None) -> dict:
+        """Cytoscape.js JSON (``.cyjs``: ``{"elements": {"nodes": [...], "edges": [...]}}``); written to ``path`` if
+        given. Opens in Cytoscape desktop with File > Import > Network from File."""
+        nodes = [{"data": {**r, "name": r["gene"] or r["id"]}} for r in _records(self.nodes)]
+        edges = []
+        for i, r in enumerate(_records(self.edges)):
+            r = {"id": f"e{i}", "source": r.pop("source_id"), "target": r.pop("target_id"), **r}
+            edges.append({"data": r})
+        doc = {"format_version": "1.0", "generated_by": f"ptmweave {self.manifest.get('ptmweave_version', '')}",
+               "data": {"name": "ptmweave network", "licences": self.manifest.get("licences", {})},
+               "elements": {"nodes": nodes, "edges": edges}}
+        if path is not None:
+            Path(path).write_text(json.dumps(doc, indent=1) + "\n")
+        return doc
+
+    def plot(self, ax=None, **kwargs):
+        """A static figure of the network (needs the ``plot`` extra). See :func:`ptmweave.plot.plot`."""
+        from .plot import plot
+
+        return plot(self, ax=ax, **kwargs)
+
+    # --- format v1 ---
+    def write(self, directory: str | Path, csv: bool = False) -> Path:
+        """Write format v1 to ``directory``: nodes.parquet, edges.parquet, manifest.json (and nodes.csv, edges.csv
+        with ``csv=True``, for readers without pyarrow)."""
+        d = Path(directory)
+        d.mkdir(parents=True, exist_ok=True)
+        self.nodes.to_parquet(d / "nodes.parquet", index=False)
+        self.edges.to_parquet(d / "edges.parquet", index=False)
+        if csv:
+            self.nodes.to_csv(d / "nodes.csv", index=False)
+            self.edges.to_csv(d / "edges.csv", index=False)
+        (d / "manifest.json").write_text(json.dumps(self.manifest, indent=1, sort_keys=False) + "\n")
+        return d
+
+    def document(self) -> dict:
+        """The network as one JSON document, the form validated by the schema."""
+        return {"manifest": self.manifest, "nodes": _records(self.nodes), "edges": _records(self.edges)}
+
+
+def read(directory: str | Path) -> Network:
+    """Read a network of format v1 (parquet, or the CSV tables if there is no parquet)."""
+    d = Path(directory)
+    mf = d / "manifest.json"
+    if not mf.is_file():
+        raise FormatError(f"{d}: no manifest.json; not a ptmweave network")
+    manifest = json.loads(mf.read_text())
+    fmt = manifest.get("format", "")
+    if not fmt.startswith("ptmweave-network/"):
+        raise FormatError(f"{d}: format {fmt!r} is not a ptmweave network")
+    if fmt != FORMAT:
+        raise FormatError(f"{d}: format {fmt!r}; this ptmweave reads {FORMAT}")
+    tables = {}
+    for name in ("nodes", "edges"):
+        if (d / f"{name}.parquet").is_file():
+            tables[name] = pd.read_parquet(d / f"{name}.parquet")
+        elif (d / f"{name}.csv").is_file():
+            tables[name] = pd.read_csv(d / f"{name}.csv", dtype={"gene": "string", "reference": "string", "db_version": "string"})
+        else:
+            raise FormatError(f"{d}: no {name}.parquet or {name}.csv")
+    counts = dict(manifest.get("counts", {}))
+    net = Network(tables["nodes"], tables["edges"], manifest)
+    if counts and counts != {"nodes": len(net.nodes), "edges": len(net.edges)}:
+        raise FormatError(f"{d}: the manifest counts {counts} do not match the tables "
+                          f"({len(net.nodes)} nodes, {len(net.edges)} edges)")
+    return net
+
+
+def check(directory: str | Path) -> list[str]:
+    """Problems of a network directory: the JSON Schema, then what a schema cannot say (unique ids, edges between
+    known nodes, ids that agree with their columns). [] if it is valid."""
+    import jsonschema
+
+    try:
+        net = read(directory)
+    except (FormatError, OSError, ValueError) as e:
+        return [str(e)]
+    problems = []
+    validator = jsonschema.Draft202012Validator(schema())
+    for err in sorted(validator.iter_errors(net.document()), key=lambda e: list(e.absolute_path))[:50]:
+        where = "/".join(str(p) for p in err.absolute_path) or "(root)"
+        problems.append(f"schema: {where}: {err.message}")
+    nodes, edges = net.nodes, net.edges
+    dup = nodes["id"][nodes["id"].duplicated()]
+    problems += [f"node id {i} appears more than once" for i in dup.unique()[:20]]
+    known = set(nodes["id"])
+    missing = (set(edges["source_id"]) | set(edges["target_id"])) - known
+    problems += [f"edge endpoint {i} is not a node" for i in sorted(missing)[:20]]
+    for row in nodes.itertuples(index=False):
+        try:
+            parts = parse_id(row.id)
+        except ValueError as e:
+            problems.append(str(e))
+            continue
+        cols = {"kind": row.kind, "uniprot": row.uniprot,
+                "residue": None if pd.isna(row.residue) else row.residue,
+                "position": None if pd.isna(row.position) else int(row.position),
+                "ptm": None if pd.isna(row.ptm) else row.ptm}
+        if parts != cols:
+            problems.append(f"node {row.id}: its columns {cols} do not agree with its id")
+    return problems

@@ -1,0 +1,129 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://bibymaths.github.io/ptmweave/schema/network-v1.schema.json",
+  "title": "ptmweave network, format v1",
+  "description": "A network directory (nodes.parquet, edges.parquet, manifest.json) as one JSON document: the manifest, and the rows of the two tables as objects. `ptmweave check <dir>` validates a directory against it.",
+  "type": "object",
+  "required": ["manifest", "nodes", "edges"],
+  "additionalProperties": false,
+  "properties": {
+    "manifest": { "$ref": "#/$defs/manifest" },
+    "nodes": { "type": "array", "items": { "$ref": "#/$defs/node" } },
+    "edges": { "type": "array", "items": { "$ref": "#/$defs/edge" } }
+  },
+  "$defs": {
+    "ptm": {
+      "enum": ["phospho", "acetyl", "ubiquitin", "sumo", "methyl", "glcnac", "nglyco", "nitrosyl", "palmitoyl",
+               "hydroxyl", "succinyl", "sulfation", "crotonyl", "malonyl", "neddyl", "citrullin", "adpribosyl",
+               "carbonyl", "cleavage"]
+    },
+    "evidence_class": { "enum": ["curated", "high-throughput", "predicted", "co-evolution"] },
+    "sha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
+    "node": {
+      "type": "object",
+      "required": ["id", "kind", "uniprot", "gene", "residue", "position", "ptm", "in_input"],
+      "additionalProperties": false,
+      "properties": {
+        "id": { "type": "string", "pattern": "^[A-Z0-9]+(-[A-Z]-[1-9][0-9]*-[a-z]+)?$" },
+        "kind": { "enum": ["protein", "site"] },
+        "uniprot": { "type": "string", "pattern": "^[A-Z0-9]+$" },
+        "gene": { "type": ["string", "null"] },
+        "residue": { "type": ["string", "null"], "pattern": "^[ACDEFGHIKLMNPQRSTVWY]$" },
+        "position": { "type": ["integer", "null"], "minimum": 1 },
+        "ptm": { "oneOf": [{ "$ref": "#/$defs/ptm" }, { "type": "null" }] },
+        "in_input": { "type": "boolean", "description": "the entity is in the user's input table" }
+      },
+      "if": { "properties": { "kind": { "const": "site" } } },
+      "then": { "properties": { "residue": { "type": "string" }, "position": { "type": "integer" }, "ptm": { "$ref": "#/$defs/ptm" } } },
+      "else": { "properties": { "residue": { "type": "null" }, "position": { "type": "null" }, "ptm": { "type": "null" } } }
+    },
+    "edge": {
+      "type": "object",
+      "required": ["source_id", "target_id", "edge_type", "sign", "score", "evidence_class", "source_db",
+                   "db_version", "reference", "licence"],
+      "additionalProperties": false,
+      "properties": {
+        "source_id": { "type": "string" },
+        "target_id": { "type": "string" },
+        "edge_type": { "enum": ["enzyme->site", "tf->gene", "ptm<->ptm", "protein-protein"] },
+        "sign": { "enum": [-1, 0, 1], "description": "+1 activating or adding the mark, -1 inhibiting or removing it, 0 unknown or not signed" },
+        "score": { "type": ["number", "null"], "description": "the source's own score, on the source's scale" },
+        "evidence_class": { "$ref": "#/$defs/evidence_class" },
+        "source_db": { "type": "string" },
+        "db_version": { "type": ["string", "null"] },
+        "reference": { "type": ["string", "null"], "description": "PMIDs (PMID:n) or DOIs (doi:...), separated by ';', where the source gives them" },
+        "licence": { "type": "string" }
+      }
+    },
+    "file": {
+      "type": "object",
+      "required": ["file", "url", "retrieved", "sha256"],
+      "properties": {
+        "file": { "type": "string" },
+        "url": { "type": "string" },
+        "version": { "type": ["string", "null"] },
+        "retrieved": { "type": "string" },
+        "sha256": { "$ref": "#/$defs/sha256" },
+        "licence": { "type": "string" }
+      }
+    },
+    "source": {
+      "type": "object",
+      "required": ["title", "status", "version", "licence", "licence_url", "non_commercial", "redistribution", "files"],
+      "properties": {
+        "title": { "type": "string" },
+        "status": { "enum": ["on", "opt-in", "off"] },
+        "version": { "type": ["string", "null"] },
+        "licence": { "type": "string" },
+        "licence_url": { "type": "string" },
+        "non_commercial": { "type": "boolean" },
+        "redistribution": { "enum": ["yes", "no", "share-alike", "per-resource", "unknown"] },
+        "files": { "type": "array", "items": { "$ref": "#/$defs/file" } },
+        "options": { "type": "object" },
+        "citation": { "type": "string" }
+      }
+    },
+    "manifest": {
+      "type": "object",
+      "required": ["format", "ptmweave_version", "created", "input", "sources", "filters", "unmapped", "licences", "counts"],
+      "properties": {
+        "format": { "const": "ptmweave-network/1" },
+        "ptmweave_version": { "type": "string" },
+        "created": { "type": "string" },
+        "input": {
+          "type": "object",
+          "required": ["sha256", "rows"],
+          "properties": {
+            "file": { "type": ["string", "null"] },
+            "sha256": { "$ref": "#/$defs/sha256" },
+            "rows": { "type": "integer", "minimum": 0 }
+          }
+        },
+        "sources": { "type": "object", "additionalProperties": { "$ref": "#/$defs/source" } },
+        "filters": { "type": "object" },
+        "unmapped": {
+          "type": "array",
+          "items": {
+            "type": "object", "required": ["entity", "reason"],
+            "properties": { "entity": { "type": "string" }, "reason": { "type": "string" } }
+          }
+        },
+        "licences": {
+          "type": "object",
+          "required": ["licences", "non_commercial", "no_redistribution"],
+          "properties": {
+            "licences": { "type": "array", "items": { "type": "string" } },
+            "non_commercial": { "type": "boolean", "description": "some data in the network may not be used commercially" },
+            "no_redistribution": { "type": "boolean", "description": "some data may not be redistributed, or their terms are unknown" },
+            "notes": { "type": "array", "items": { "type": "string" } }
+          }
+        },
+        "counts": {
+          "type": "object",
+          "required": ["nodes", "edges"],
+          "properties": { "nodes": { "type": "integer" }, "edges": { "type": "integer" } }
+        }
+      }
+    }
+  }
+}
