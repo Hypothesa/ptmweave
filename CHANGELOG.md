@@ -3,6 +3,23 @@ All notable changes are listed here, newest first.
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-21
+
+### Added
+- `ptmweave map` and `pw.map`: canonical ids for genes, accessions and sites, one row per input row, with a status.
+- `score_kind` and `score_range` in every manifest source entry (optional keys; the format stays 1).
+- An invented example network in `tests/fixtures/example_network/` for other repositories' tests.
+
+### Fixed
+- `pw.build` stopped working (`'module' object is not callable`) once the `ptmweave.build` submodule was imported.
+- A site in a DataFrame whose `position` column holds floats (`8.0`) was reported as unmapped.
+
+### Changed
+- The Kinase Library source is scored by [ptmlink](https://github.com/bibymaths/ptmlink) instead of the
+  `kinase-library` package: Python 3.11–3.14, no old numpy/pandas/pyarrow pins. `ptmweave fetch kinase_library` now
+  downloads the library. Its edges carry the two papers' DOIs in `reference`, and unknown options are an error.
+- `docs/INTEGRATION.md` rewritten for the current ecosystem; the ptmlink context plan is in `docs/proposals/`.
+
 ## [0.1.0] - 2026-12-20
 First release.
 

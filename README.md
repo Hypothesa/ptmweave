@@ -14,9 +14,9 @@ ptmweave builds post-translational modification (PTM) and regulatory networks fr
 the proteins and sites you measured**. It writes them in a versioned file format, network format v1
 (`ptmweave-network/1`), that records where every edge came from and under which licence.
 
-**Status: 0.1.0, alpha.** Everything is tested automatically on small **invented** fixtures, offline. Tests on fixtures
+**Status: 0.2.0, alpha.** Everything is tested automatically on small **invented** fixtures, offline. Tests on fixtures
 say nothing about the real sources; what was run against them is in the
-[release notes](https://github.com/bibymaths/ptmweave/blob/main/release-notes/v0.1.0.md).
+[release notes](https://github.com/bibymaths/ptmweave/blob/main/release-notes/v0.2.0.md).
 
 **Data statement.** ptmweave redistributes no data. Nothing downloaded from a source is in this repository or in the
 package: each user downloads it into a local cache. A network you build contains data under each source's own terms. Its
@@ -30,7 +30,7 @@ package: each user downloads it into a local cache. A network you build contains
 | [OmniPath](https://omnipathdb.org/) | enzyme–PTM pairs, TF–target (CollecTRI), protein interactions | **on** (evidence from resources that allow commercial use; all resources opt-in) | per original resource |
 | [UniProt](https://www.uniprot.org/) | identifier mapping, canonical sequences | **on** | CC BY 4.0 |
 | [PTMcode 2](https://ptmcode.embl.de/) | PTM–PTM associations | opt-in | CC BY-NC-SA 3.0 |
-| [Kinase Library](https://github.com/TheKinaseLibrary/kinase-library) | predicted kinase–site scores | opt-in (Python ≤ 3.13) | CC BY-NC-SA 3.0 |
+| [Kinase Library](https://github.com/TheKinaseLibrary/kinase-library) | predicted kinase–site scores (scored by [ptmlink](https://github.com/bibymaths/ptmlink)) | opt-in | CC BY-NC-SA 3.0 |
 | [ProteomicsDB](https://www.proteomicsdb.org/) | protein expression, for filtering | opt-in | CC BY 2.5 data; service for research purposes |
 | [dbPTM](https://biomics.lab.nycu.edu.tw/dbPTM/) | PTM sites (reported, with PMIDs; no edges) | opt-in (non-commercial, not redistributed) | none stated: research use, by the owner's decision |
 | [KiNet](https://kinet.kinametrix.com/) | kinase–substrate pairs | opt-in (non-commercial) | Zenodo deposit CC BY 4.0; its data PhosphoSitePlus CC BY-NC-SA 3.0, iPTMNet CC BY-NC-SA 4.0 |
@@ -43,11 +43,11 @@ build that uses one says so.
 ```bash
 pip install ptmweave                    # pandas, pyarrow, networkx, platformdirs, requests, jsonschema
 pip install "ptmweave[plot]"            # + matplotlib, for net.plot()
-pip install kinase-library              # optional, for the Kinase Library connector (CC BY-NC-SA 3.0; Python 3.11-3.13).
-                                        # Not an extra: it pins old numpy, pandas and pyarrow; a separate environment is best
+pip install ptmlink                     # optional, for the Kinase Library source (needs pyarrow only)
 ```
 
-Python 3.11 to 3.14.
+Python 3.11 to 3.14. ptmlink is not on PyPI yet: until it is, build it from a
+[checkout](https://github.com/bibymaths/ptmlink) (`cd ptmlink-py && pip install .`, needs Rust).
 
 ## Quick start
 
@@ -76,6 +76,7 @@ same = pw.read("network/")
 ptmweave fetch uniprot && ptmweave fetch omnipath
 ptmweave build sites.csv -o network/ --sources omnipath --min-evidence curated --expand upstream:1
 ptmweave show network/ ; ptmweave check network/ ; ptmweave licences network/
+ptmweave map sites.csv -o idmap.csv              # canonical ids, one row per input row
 ```
 
 Downloads go to the user cache folder (`ptmweave cache-dir` shows it); `--offline` uses only what is cached.
@@ -87,14 +88,16 @@ ptmweave depends on none of these, and none imports it. They share only the file
 | repository | role |
 |---|---|
 | [chronosptm](https://github.com/bibymaths/chronosptm) | stores curated PTM time series |
-| **ptmweave** | builds the network |
+| **ptmweave** | builds the network and maps ids |
+| [ptmlink](https://github.com/bibymaths/ptmlink) | predicts enzyme–site links |
+| [ptmcurve](https://github.com/bibymaths/ptmcurve) | fits curves to sparse PTM time series |
 | [KinOpt](https://github.com/bibymaths/KinOpt) / [TFOpt](https://github.com/bibymaths/TFOpt) | weight it |
 | [phoskintime](https://github.com/bibymaths/phoskintime) | models it |
 | [phoskintime-ude](https://github.com/bibymaths/phoskintime-ude) ([doi](https://doi.org/10.5281/zenodo.25448816)) | finds what a fitted model misses, with its parameters frozen |
 | [phoskintime-vis](https://github.com/BioVisForge/phoskintime-vis) | shows it |
 | [phoskintime-models](https://github.com/bibymaths/phoskintime-models) | keeps fitted results |
 
-How each of them could read format v1 is proposed in
+How each of them meets ptmweave is proposed in
 [INTEGRATION.md](https://github.com/bibymaths/ptmweave/blob/main/docs/INTEGRATION.md).
 
 ## Documentation

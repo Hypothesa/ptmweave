@@ -6,8 +6,8 @@
 pip install "ptmweave[plot]"
 ```
 
-Python 3.11 to 3.14. The Kinase Library connector also needs `pip install kinase-library` in a Python 3.11–3.13
-environment (it is not an extra, because it pins old numpy, pandas and pyarrow).
+Python 3.11 to 3.14. The Kinase Library source also needs [ptmlink](https://github.com/bibymaths/ptmlink)
+(`pip install ptmlink`; until it is on PyPI, `cd ptmlink-py && pip install .` in a checkout, which needs Rust).
 
 ## 2. Describe what you measured
 
@@ -52,7 +52,8 @@ net.summary()
 - **`min_evidence`** keeps an evidence class and every stronger one. The order is curated > high-throughput >
   predicted > co-evolution.
 - **`min_score={"kinase_library": 95}`** sets a threshold on one source's own score. Scores of different sources are
-  not comparable, so the threshold is always per source.
+  not comparable, so the threshold is always per source. What a source's score is, and its scale, is its
+  [`score_kind`](format.md#what-a-score-means-score_kind).
 - **`expressed_in="liver"`** keeps an added regulator only if ProteomicsDB reports it in that tissue or cell line.
   ProteomicsDB is opt-in and non-commercial.
 
