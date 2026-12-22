@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "ptmweave"
-version = "0.2.0"
+version = "0.2.1"
 description = "PTM and regulatory networks from public databases, restricted to the entities in your data, in a versioned file format."
 readme = "README.md"
 license = "BSD-3-Clause"
@@ -41,6 +41,7 @@ DOI = "https://doi.org/10.5281/zenodo.25448467"
 
 [project.optional-dependencies]
 plot = ["matplotlib>=3.8"]
+kinase = ["ptmlink>=0.1"]
 dev = ["pytest"]
 
 [dependency-groups]
